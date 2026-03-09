@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>EchoAPI — Sign Up</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Mono:wght@300;400;500&family=Inter:wght@300;400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined" rel="stylesheet"/>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  :root{
+    --bg:#0c0c0c;--surface:#111;--card:#141414;
+    --border:rgba(255,255,255,0.07);--border2:rgba(255,255,255,0.12);
+    --accent:#e8ff00;--accent2:#00d4ff;--text:#fff;--muted:rgba(255,255,255,0.38);
+    --error:#ff5555;
+  }
+  *,*::before,*::after{margin:0;padding:0;box-sizing:border-box;}
+  body{background:var(--bg);color:var(--text);font-family:'Inter',sans-serif;font-weight:300;min-height:100vh;display:flex;flex-direction:column;}
+  body::after{content:'';position:fixed;inset:0;background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");opacity:.025;pointer-events:none;z-index:999;}
+
+  nav{padding:0 48px;height:64px;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--border);position:relative;z-index:10;}
+  .logo{font-family:'Bebas Neue',sans-serif;font-size:20px;letter-spacing:5px;color:var(--text);text-decoration:none;}
+  .logo em{color:var(--accent);font-style:normal;}
+  .nav-back{color:var(--muted);font-size:11px;letter-spacing:2px;text-transform:uppercase;text-decoration:none;font-family:'DM Mono',monospace;transition:color .2s;}
+  .nav-back:hover{color:var(--text);}
+
+  .page{flex:1;display:grid;grid-template-columns:1fr 1fr;min-height:calc(100vh - 64px);}
+
+  /* ── LEFT PANEL ── */
+  .panel-left{padding:72px 64px;display:flex;flex-direction:column;justify-content:center;border-right:1px solid var(--border);position:relative;overflow:hidden;}
+  .grid-bg{position:absolute;inset:0;background-image:linear-gradient(var(--border) 1px,transparent 1px),linear-gradient(90deg,var(--border) 1px,transparent 1px);background-size:48px 48px;mask-image:radial-gradient(ellipse at 20% 50%,black 0%,transparent 65%);pointer-events:none;}
+
+  .plan-badge{font-family:'DM Mono',monospace;font-size:10px;letter-spacing:3px;color:var(--accent);text-transform:uppercase;border:1px solid rgba(232,255,0,.3);padding:5px 14px;margin-bottom:32px;clip-path:polygon(0 0,calc(100% - 6px) 0,100% 6px,100% 100%,6px 100%,0 calc(100% - 6px));width:fit-content;opacity:0;animation:up .45s ease .05s forwards;}
+  .panel-h{font-family:'Bebas Neue',sans-serif;font-size:clamp(44px,4.5vw,68px);line-height:.95;margin-bottom:16px;opacity:0;animation:up .5s ease .1s forwards;}
+  .panel-h em{color:var(--accent);font-style:normal;}
+  .panel-sub{font-size:14px;color:var(--muted);line-height:1.7;max-width:340px;margin-bottom:36px;opacity:0;animation:up .5s ease .15s forwards;}
+
+  .feat-list{list-style:none;margin-bottom:40px;opacity:0;animation:up .5s ease .2s forwards;}
+  .feat-list li{padding:10px 0;border-bottom:1px solid var(--border);font-size:13px;color:var(--muted);display:flex;align-items:center;gap:10px;}
+  .feat-list li .ck{color:var(--accent);font-family:'DM Mono',monospace;font-size:11px;flex-shrink:0;}
+
+  .plan-tabs{display:flex;border:1px solid var(--border);width:fit-content;opacity:0;animation:up .5s ease .25s forwards;}
+  .pt{padding:8px 20px;font-family:'DM Mono',monospace;font-size:10px;letter-spacing:2px;text-transform:uppercase;background:none;border:none;border-right:1px solid var(--border);color:var(--muted);cursor:pointer;transition:all .2s;}
+  .pt:last-child{border-right:none;}
+  .pt.active{color:#000;background:var(--accent);}
+  .pt:not(.active):hover{color:var(--text);}
+  .plan-price{font-family:'Bebas Neue',sans-serif;font-size:52px;line-height:1;margin-top:16px;opacity:0;animation:up .5s ease .3s forwards;}
+  .plan-price sup{font-size:22px;vertical-align:top;margin-top:10px;display:inline-block;}
+  .plan-price span{font-size:18px;color:var(--muted);}
+
+  /* ── RIGHT PANEL ── */
+  .panel-right{padding:72px 64px;display:flex;flex-direction:column;justify-content:center;}
+
+  .form-eyebrow{font-family:'DM Mono',monospace;font-size:10px;letter-spacing:4px;text-transform:uppercase;color:var(--accent);margin-bottom:8px;display:flex;align-items:center;gap:12px;opacity:0;animation:up .45s ease .05s forwards;}
+  .form-eyebrow::after{content:'';height:1px;width:40px;background:var(--accent);opacity:.4;}
+  .form-h{font-family:'Bebas Neue',sans-serif;font-size:clamp(36px,3.5vw,54px);line-height:1;margin-bottom:6px;opacity:0;animation:up .45s ease .1s forwards;}
+  .form-switch{font-size:13px;color:var(--muted);margin-bottom:28px;opacity:0;animation:up .45s ease .15s forwards;}
+  .form-switch a{color:var(--accent);text-decoration:none;cursor:pointer;}
+  .form-switch a:hover{text-decoration:underline;}
+
+  .tabs{display:flex;border-bottom:1px solid var(--border);margin-bottom:28px;opacity:0;animation:up .45s ease .18s forwards;}
+  .tab{padding:9px 0;margin-right:26px;font-family:'DM Mono',monospace;font-size:11px;letter-spacing:2px;text-transform:uppercase;color:var(--muted);cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px;transition:color .2s,border-color .2s;}
+  .tab.active{color:var(--accent);border-color:var(--accent);}
+
+  .field{margin-bottom:16px;opacity:0;animation:up .45s ease var(--fd,.25s) forwards;}
+  .field label{display:block;font-family:'DM Mono',monospace;font-size:9px;letter-spacing:2px;text-transform:uppercase;color:var(--muted);margin-bottom:6px;}
+  .field input{width:100%;background:rgba(255,255,255,0.04);border:1px solid var(--border);color:var(--text);padding:12px 14px;font-family:'DM Mono',monospace;font-size:13px;outline:none;transition:border-color .2s;}
+  .field input:focus{border-color:rgba(232,255,0,.5);}
+  .field input::placeholder{color:var(--muted);}
+  .field input.err{border-color:var(--error);}
+
+  .form-err{font-family:'DM Mono',monospace;font-size:11px;color:var(--error);min-height:16px;margin-bottom:10px;}
+
+  .submit-btn{width:100%;padding:14px;background:var(--accent);color:#000;border:none;font-family:'DM Mono',monospace;font-size:12px;letter-spacing:3px;text-transform:uppercase;font-weight:500;cursor:pointer;clip-path:polygon(0 0,calc(100% - 10px) 0,100% 10px,100% 100%,10px 100%,0 calc(100% - 10px));transition:background .2s,opacity .15s;margin-top:2px;opacity:0;animation:up .45s ease .48s forwards;}
+  .submit-btn:hover:not(:disabled){background:#fff;}
+  .submit-btn:disabled{opacity:.4;cursor:not-allowed;}
+
+  .terms{font-size:11px;color:var(--muted);line-height:1.6;margin-top:14px;opacity:0;animation:up .45s ease .52s forwards;}
+  .terms a{color:var(--muted);text-decoration:underline;}
+
+  .verify-box{background:rgba(232,255,0,.05);border:1px solid rgba(232,255,0,.2);padding:14px 16px;font-size:13px;color:var(--muted);line-height:1.65;margin-top:14px;display:none;}
+  .verify-box.show{display:block;}
+
+  .success-state{display:none;text-align:center;padding:28px 0;}
+  .success-state.show{display:block;}
+  .success-icon{width:52px;height:52px;background:rgba(232,255,0,.1);border:1px solid rgba(232,255,0,.3);border-radius:50%;display:flex;align-items:center;justify-content:center;margin:0 auto 18px;font-size:22px;}
+  .success-h{font-family:'Bebas Neue',sans-serif;font-size:48px;color:var(--accent);margin-bottom:8px;}
+  .success-p{font-size:14px;color:var(--muted);line-height:1.7;max-width:320px;margin:0 auto 24px;}
+  .success-cta{display:inline-block;background:var(--accent);color:#000;padding:13px 34px;font-family:'DM Mono',monospace;font-size:11px;letter-spacing:3px;text-transform:uppercase;font-weight:500;text-decoration:none;clip-path:polygon(0 0,calc(100% - 10px) 0,100% 10px,100% 100%,10px 100%,0 calc(100% - 10px));transition:background .2s;}
+  .success-cta:hover{background:#fff;}
+
+  @keyframes up{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:translateY(0)}}
+
+  @media(max-width:800px){
+    nav{padding:0 20px;}
+    .page{grid-template-columns:1fr;}
+    .panel-left{display:none;}
+    .panel-right{padding:44px 24px;}
+  }
+</style>
+</head>
+<body>
+<nav>
+  <a href="index.html" class="logo">ECHO<em>API</em></a>
+  <a href="index.html" class="nav-back">← Back to home</a>
+</nav>
+
+<div class="page">
+  <!-- LEFT -->
+  <div class="panel-left">
+    <div class="grid-bg"></div>
+    <div class="plan-badge" id="planBadge">Free Plan</div>
+    <div class="panel-h">Start<br>Building<br><em>Today.</em></div>
+    <p class="panel-sub" id="planSub">No credit card required. Free tier includes everything to integrate and go live.</p>
+    <ul class="feat-list" id="featList"></ul>
+    <div class="plan-tabs">
+      <button class="pt active" data-plan="free"    onclick="setPlan('free')">Free</button>
+      <button class="pt"        data-plan="starter" onclick="setPlan('starter')">Starter</button>
+      <button class="pt"        data-plan="growth"  onclick="setPlan('growth')">Growth</button>
+    </div>
+    <div class="plan-price" id="planPrice"><sup>$</sup>0 <span>/mo</span></div>
+  </div>
+
+  <!-- RIGHT -->
+  <div class="panel-right">
+    <div class="form-eyebrow" id="eyebrow">Create Account</div>
+    <div class="form-h" id="formH">Sign Up</div>
+    <p class="form-switch" id="formSwitch">Already have an account? <a onclick="setMode('login')">Sign in</a></p>
+
+    <div class="tabs">
+      <div class="tab active" id="tabUp" onclick="setMode('signup')">Sign Up</div>
+      <div class="tab"        id="tabIn" onclick="setMode('login')">Sign In</div>
+    </div>
+
+    <div id="formBody">
+      <div class="field" style="--fd:.22s" id="nameRow">
+        <label>Full Name</label>
+        <input type="text" id="nameInput" placeholder="Your name" autocomplete="name">
+      </div>
+      <div class="field" style="--fd:.27s">
+        <label>Email Address</label>
+        <input type="email" id="emailInput" placeholder="you@example.com" autocomplete="email">
+      </div>
+      <div class="field" style="--fd:.32s">
+        <label>Password</label>
+        <input type="password" id="passInput" placeholder="Minimum 8 characters" autocomplete="new-password">
+      </div>
+      <div class="form-err" id="formErr"></div>
+      <button class="submit-btn" id="submitBtn" onclick="handleSubmit()">Create Account</button>
+      <div class="verify-box" id="verifyBox">
+        📬 <strong style="color:var(--text)">Check your email.</strong> We sent a confirmation link to <span id="verifyEmail"></span>. Click it to activate your account, then sign in here.
+      </div>
+      <p class="terms" id="termsRow">By signing up you agree to our <a href="#">Terms</a> and <a href="#">Privacy Policy</a>.</p>
+    </div>
+
+    <div class="success-state" id="successState">
+      <div class="success-icon">✓</div>
+      <div class="success-h">You're In.</div>
+      <p class="success-p" id="successMsg">Account ready. Head to the dashboard to get your API key.</p>
+      <a href="dashboard.html" class="success-cta">Open Dashboard →</a>
+    </div>
+  </div>
+</div>
+
+<script>
+const SUPABASE_URL  = 'https://inhjbnmevzkriagacheo.supabase.co';
+const SUPABASE_ANON = 'sb_publishable_1Li4KVLf8gRvFyI7x1bUVg_TgKexeW2';
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON);
+
+// Redirect if already signed in
+sb.auth.getSession().then(({ data: { session } }) => {
+  if (session) location.href = 'dashboard.html';
+});
+
+const PLANS = {
+  free:    { label:'Free Plan',    priceHtml:'<sup>$</sup>0 <span>/mo</span>',  callLimit:5000,   sub:'No credit card required. Free tier includes everything to integrate and go live.', feats:['5,000 API calls per month','Instant API key on signup','GET /recommend/ — live now','5-min Redis response cache','Supabase personalization'] },
+  starter: { label:'Starter Plan', priceHtml:'<sup>$</sup>29 <span>/mo</span>', callLimit:100000, sub:'For growing apps. Priority processing and analytics included.', feats:['100,000 API calls per month','Instant API key on signup','Priority processing','Advanced analytics','Email support'] },
+  growth:  { label:'Growth Plan',  priceHtml:'<sup>$</sup>79 <span>/mo</span>', callLimit:500000, sub:'For high-volume apps needing scale, custom integrations, and dedicated support.', feats:['500,000 API calls per month','Instant API key on signup','Advanced ML models','Custom integrations','Dedicated support'] },
+};
+
+let plan = 'free', mode = 'signup';
+
+// Init from URL params
+const sp = new URLSearchParams(location.search);
+if (PLANS[sp.get('plan')]) setPlan(sp.get('plan'));
+if (sp.get('mode') === 'login') setMode('login');
+
+function setPlan(id) {
+  plan = id;
+  const d = PLANS[id];
+  document.getElementById('planBadge').textContent  = d.label;
+  document.getElementById('planSub').textContent    = d.sub;
+  document.getElementById('planPrice').innerHTML    = d.priceHtml;
+  document.getElementById('featList').innerHTML     = d.feats.map(f => `<li><span class="ck">✓</span>${f}</li>`).join('');
+  document.querySelectorAll('.pt').forEach(b => b.classList.toggle('active', b.dataset.plan === id));
+}
+setPlan('free'); // render initial features
+
+function setMode(m) {
+  mode = m;
+  const up = m === 'signup';
+  document.getElementById('tabUp').classList.toggle('active', up);
+  document.getElementById('tabIn').classList.toggle('active', !up);
+  document.getElementById('eyebrow').textContent   = up ? 'Create Account' : 'Sign In';
+  document.getElementById('formH').textContent     = up ? 'Sign Up' : 'Welcome Back';
+  document.getElementById('formSwitch').innerHTML  = up
+    ? `Already have an account? <a onclick="setMode('login')">Sign in</a>`
+    : `No account yet? <a onclick="setMode('signup')">Sign up free</a>`;
+  document.getElementById('nameRow').style.display  = up ? '' : 'none';
+  document.getElementById('submitBtn').textContent  = up ? 'Create Account' : 'Sign In';
+  document.getElementById('termsRow').style.display = up ? '' : 'none';
+  document.getElementById('passInput').autocomplete = up ? 'new-password' : 'current-password';
+  document.getElementById('verifyBox').classList.remove('show');
+  document.getElementById('formErr').textContent = '';
+}
+
+async function handleSubmit() {
+  const email = document.getElementById('emailInput').value.trim();
+  const pass  = document.getElementById('passInput').value;
+  const name  = document.getElementById('nameInput').value.trim();
+  const btn   = document.getElementById('submitBtn');
+  const errEl = document.getElementById('formErr');
+  errEl.textContent = '';
+
+  if (!/\S+@\S+\.\S+/.test(email)) { errEl.textContent = '⚠ Enter a valid email address.'; return; }
+  if (pass.length < 8)              { errEl.textContent = '⚠ Password must be at least 8 characters.'; return; }
+  if (mode === 'signup' && !name)   { errEl.textContent = '⚠ Please enter your name.'; return; }
+
+  btn.disabled = true;
+  btn.textContent = mode === 'signup' ? 'Creating account…' : 'Signing in…';
+
+  try {
+    if (mode === 'signup') {
+      const { data, error } = await sb.auth.signUp({
+        email, password: pass,
+        options: { data: { full_name: name, plan } }
+      });
+      if (error) throw error;
+
+      // Provision API key
+      const key = 'ek_live_' + genKey(28);
+      await sb.from('api_keys').insert({
+        user_id: data.user.id, key, plan,
+        calls_this_month: 0,
+        call_limit: PLANS[plan].callLimit,
+      });
+
+      if (data.session) {
+        // Email confirmations disabled — go straight to dashboard
+        document.getElementById('formBody').style.display = 'none';
+        document.getElementById('successState').classList.add('show');
+        document.getElementById('successMsg').textContent = plan === 'free'
+          ? 'Your account is ready. Head to your dashboard to grab your API key and start building.'
+          : 'Account created! Complete your upgrade in the dashboard to activate the full plan.';
+      } else {
+        // Email confirmation required
+        document.getElementById('verifyEmail').textContent = email;
+        document.getElementById('verifyBox').classList.add('show');
+        btn.textContent = 'Check your email ✓';
+        btn.style.cssText = 'background:rgba(232,255,0,.2);color:var(--text);cursor:default;';
+      }
+
+    } else {
+      const { error } = await sb.auth.signInWithPassword({ email, password: pass });
+      if (error) throw error;
+      location.href = 'dashboard.html';
+    }
+  } catch (err) {
+    let msg = err.message || 'Something went wrong. Try again.';
+    if (/already registered|already exists/i.test(msg)) msg = 'Email already registered — try signing in.';
+    if (/invalid login|invalid credentials/i.test(msg)) msg = 'Incorrect email or password.';
+    errEl.textContent = '⚠ ' + msg;
+    btn.disabled = false;
+    btn.textContent = mode === 'signup' ? 'Create Account' : 'Sign In';
+  }
+}
+
+function genKey(n) {
+  const c = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
+  return Array.from({length:n}, () => c[Math.floor(Math.random()*c.length)]).join('');
+}
+
+document.addEventListener('keydown', e => { if (e.key === 'Enter') handleSubmit(); });
+</script>
+</body>
+</html>

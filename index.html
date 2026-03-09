@@ -1,0 +1,990 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>EchoAPI — Personalized Recommendations</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<!-- FIX: Added font-display=swap to prevent FOIT (flash of invisible text) -->
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Mono:wght@300;400;500&family=Inter:wght@300;400;500&display=swap&font-display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined" rel="stylesheet" />
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  :root{--bg:#0c0c0c;--surface:#111;--card:#141414;--border:rgba(255,255,255,0.07);--border2:rgba(255,255,255,0.12);--accent:#e8ff00;--accent2:#00d4ff;--text:#fff;--muted:rgba(255,255,255,0.38);}
+  *,*::before,*::after{margin:0;padding:0;box-sizing:border-box;}
+  html{scroll-behavior:smooth;}
+  body{background:var(--bg);color:var(--text);font-family:'Inter',sans-serif;font-weight:300;overflow-x:hidden;cursor:none;}
+
+  /* FIX: Custom cursor now uses transform for accurate centering */
+  .cursor{position:fixed;width:7px;height:7px;background:var(--accent);border-radius:50%;pointer-events:none;z-index:9999;mix-blend-mode:difference;transform:translate(-50%,-50%);transition:opacity .2s;}
+  .cursor.hidden{opacity:0;}
+  .cursor-ring{position:fixed;width:30px;height:30px;border:1px solid rgba(232,255,0,0.35);border-radius:50%;pointer-events:none;z-index:9998;transform:translate(-50%,-50%);transition:width .25s,height .25s,border-color .25s;}
+  .cursor-ring.hov{width:46px;height:46px;border-color:var(--accent);}
+
+  body::after{content:'';position:fixed;inset:0;background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");opacity:.025;pointer-events:none;z-index:999;}
+
+  nav{position:fixed;top:0;left:0;right:0;z-index:100;padding:0 48px;height:64px;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid transparent;transition:border-color .3s,background .3s,backdrop-filter .3s;}
+  nav.scrolled{border-color:var(--border);background:rgba(12,12,12,.9);backdrop-filter:blur(20px);}
+  .logo{font-family:'Bebas Neue',sans-serif;font-size:20px;letter-spacing:5px;color:var(--text);text-decoration:none;}
+  .logo em{color:var(--accent);font-style:normal;}
+  .nav-links{display:flex;gap:36px;}
+  .nav-links a{color:var(--muted);text-decoration:none;font-size:11px;letter-spacing:2px;text-transform:uppercase;transition:color .2s;}
+  .nav-links a:hover{color:var(--text);}
+  /* FIX: Added explicit focus styles for keyboard accessibility (clip-path was hiding outlines) */
+  .nav-cta{background:var(--accent);color:#000;padding:10px 24px;font-size:11px;letter-spacing:2px;text-transform:uppercase;font-weight:500;text-decoration:none;clip-path:polygon(0 0,calc(100% - 8px) 0,100% 8px,100% 100%,8px 100%,0 calc(100% - 8px));transition:background .2s;outline:none;}
+  .nav-cta:hover{background:#fff;}
+  .nav-cta:focus-visible{outline:2px solid var(--accent);outline-offset:3px;}
+  .nav-mobile-right{display:none;align-items:center;gap:10px;}
+  .nav-cta-mobile{background:var(--accent);color:#000;padding:8px 16px;font-size:10px;letter-spacing:2px;text-transform:uppercase;font-weight:500;text-decoration:none;clip-path:polygon(0 0,calc(100% - 6px) 0,100% 6px,100% 100%,6px 100%,0 calc(100% - 6px));transition:background .2s;white-space:nowrap;}
+  .nav-cta-mobile:hover{background:#fff;}
+
+  /* HERO */
+  .hero{min-height:100vh;display:flex;flex-direction:column;justify-content:center;padding:120px 48px 80px;position:relative;overflow:hidden;}
+  .hero-grid-bg{position:absolute;inset:0;background-image:linear-gradient(var(--border) 1px,transparent 1px),linear-gradient(90deg,var(--border) 1px,transparent 1px);background-size:64px 64px;mask-image:radial-gradient(ellipse at 50% 0%,black 0%,transparent 72%);}
+  .hero-badge{font-family:'DM Mono',monospace;font-size:11px;letter-spacing:3px;color:var(--accent);text-transform:uppercase;border:1px solid rgba(232,255,0,.3);padding:6px 16px;margin-bottom:32px;clip-path:polygon(0 0,calc(100% - 6px) 0,100% 6px,100% 100%,6px 100%,0 calc(100% - 6px));opacity:0;animation:up 0.6s ease 0.2s forwards;width:fit-content;}
+  @keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.4;transform:scale(0.7)}}
+  h1{font-family:'Bebas Neue',sans-serif;font-size:clamp(64px,9vw,130px);line-height:.9;letter-spacing:-1px;max-width:900px;margin-bottom:32px;opacity:0;animation:up .8s ease .3s forwards;}
+  h1 .y{color:var(--accent);}
+  h1 .o{-webkit-text-stroke:1px rgba(255,255,255,.2);color:transparent;}
+  .hero-sub{max-width:500px;font-size:17px;color:var(--muted);line-height:1.7;margin-bottom:44px;opacity:0;animation:up .8s ease .5s forwards;}
+  .hero-btns{display:flex;gap:14px;align-items:center;opacity:0;animation:up .8s ease .7s forwards;}
+  .btn-p{background:var(--accent);color:#000;padding:16px 36px;font-size:12px;letter-spacing:2px;text-transform:uppercase;font-weight:500;text-decoration:none;display:inline-block;clip-path:polygon(0 0,calc(100% - 10px) 0,100% 10px,100% 100%,10px 100%,0 calc(100% - 10px));transition:background .2s,transform .2s;}
+  .btn-p:hover{background:#fff;transform:scale(1.02);}
+  .btn-p:focus-visible{outline:2px solid #fff;outline-offset:3px;}
+  .btn-g{color:var(--muted);font-size:12px;letter-spacing:2px;text-transform:uppercase;text-decoration:none;border-bottom:1px solid var(--border);padding-bottom:2px;transition:color .2s,border-color .2s;}
+  .btn-g:hover{color:var(--text);border-color:var(--text);}
+  .hero-stats{display:flex;gap:48px;margin-top:80px;padding-top:48px;border-top:1px solid var(--border);opacity:0;animation:up .8s ease .9s forwards;}
+  .s-num{font-family:'Bebas Neue',sans-serif;font-size:40px;color:var(--accent);line-height:1;}
+  .s-lbl{font-size:11px;color:var(--muted);letter-spacing:1px;margin-top:4px;}
+  @keyframes up{from{opacity:0;transform:translateY(20px)}to{opacity:1;transform:translateY(0)}}
+
+  /* MARQUEE */
+  .mq-wrap{border-top:1px solid var(--border);border-bottom:1px solid var(--border);overflow:hidden;padding:13px 0;background:#0e0e0e;}
+  /* FIX: Added will-change for GPU compositing, smoother animation */
+  .mq{display:flex;animation:mq 22s linear infinite;white-space:nowrap;will-change:transform;}
+  .mq-i{display:flex;align-items:center;gap:18px;padding:0 20px;font-family:'DM Mono',monospace;font-size:10px;letter-spacing:3px;text-transform:uppercase;color:var(--muted);}
+  .mq-i .d{color:var(--accent);font-size:12px;}
+  @keyframes mq{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+
+  /* FIX: Replaced repetitive inline padding-top:0 with a utility class */
+  section{padding:100px 48px;}
+  .pt-0{padding-top:0;}
+
+  .sec-label{font-family:'DM Mono',monospace;font-size:11px;letter-spacing:4px;text-transform:uppercase;color:var(--accent);margin-bottom:14px;display:flex;align-items:center;gap:12px;}
+  .sec-label::after{content:'';height:1px;width:40px;background:var(--accent);opacity:.4;}
+  .sec-title{font-family:'Bebas Neue',sans-serif;font-size:clamp(40px,6vw,80px);line-height:1;margin-bottom:16px;}
+  .sec-sub{font-size:15px;color:var(--muted);max-width:480px;line-height:1.7;margin-bottom:64px;}
+
+  /* HOW IT WORKS */
+  .steps{display:grid;grid-template-columns:repeat(3, 1fr);gap:1px;background:var(--border);border:1px solid var(--border);}
+  .step{background:var(--bg);padding:48px 40px;position:relative;overflow:hidden;transition:background 0.3s;}
+  .step::before{content:'';position:absolute;top:0;left:0;right:0;height:1px;background:linear-gradient(90deg,transparent,var(--accent), transparent);transform:scaleX(0);transition:transform 0.4s ease;}
+  .step:hover::before{transform:scaleX(1);}
+  .step:hover{background:rgba(232,255,0,0.02);}
+  .step-num{font-family:'Bebas Neue',sans-serif;font-size:80px;color:rgba(255,255,255,0.04);line-height:1;position:absolute;top:16px;right:24px;transition:color 0.3s;}
+  .step:hover .step-num{color:rgba(232,255,0,0.06);}
+  .step-icon{width:40px;height:40px;border:1px solid var(--border);display:flex;align-items:center;justify-content:center;margin-bottom:24px;font-size:18px;clip-path:polygon(0 0,calc(100% - 6px) 0,100% 6px,100% 100%,6px 100%,0 calc(100% - 6px));}
+  .step h3{font-family:'Bebas Neue',sans-serif;font-size:28px;letter-spacing:1px;margin-bottom:16px;}
+  .step p{font-size:14px;color:var(--muted);line-height:1.6;margin-bottom:24px;}
+  .xcard-art{flex:1;display:flex;align-items:flex-end;justify-content:center;padding-top:32px;}
+  .art-svg{width:100%;height:100%;}
+
+  /* FOR */
+  .for-wrap{display:grid;grid-template-columns:1fr 1fr;gap:80px;align-items:center;}
+  .for-list{list-style:none;}
+  .for-list li{padding:16px 0;border-bottom:1px solid var(--border);font-size:17px;color:var(--muted);display:flex;align-items:center;gap:14px;transition:color .2s;cursor:default;}
+  .for-list li:hover{color:var(--text);}
+  .for-arrow{color:var(--accent);font-family:'DM Mono',monospace;font-size:13px;opacity:0;transform:translateX(-8px);transition:all .2s;}
+  .for-list li:hover .for-arrow{opacity:1;transform:translateX(0);}
+  .for-illus{background:var(--card);border:1px solid var(--border);padding:40px;aspect-ratio:1/1;position:relative;overflow:hidden;display:flex;flex-direction:column;justify-content:space-between;}
+  .for-illus-title{font-family:'Bebas Neue',sans-serif;font-size:52px;line-height:1;}
+  .for-illus-title em{color:var(--accent);font-style:normal;display:block;}
+  .for-illus-sub{font-size:13px;color:var(--muted);line-height:1.6;max-width:240px;}
+  .for-illus-art{position:absolute;bottom:0;right:0;width:70%;opacity:.1;}
+
+  /* VS */
+  .vs-wrap{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--border);}
+  .vs-col{padding:44px 48px;}
+  .vs-col.bad{background:rgba(255,60,60,.02);border-right:1px solid var(--border);}
+  .vs-col.good{background:rgba(232,255,0,.02);}
+  .vs-lbl{font-family:'DM Mono',monospace;font-size:10px;letter-spacing:3px;text-transform:uppercase;margin-bottom:28px;display:flex;align-items:center;gap:8px;}
+  .vs-lbl.bad{color:rgba(255,100,100,.55);}
+  .vs-lbl.good{color:var(--accent);}
+  .vs-items{list-style:none;}
+  .vs-items li{padding:11px 0;border-bottom:1px solid var(--border);font-size:14px;color:var(--muted);display:flex;gap:12px;}
+  .vs-items.good li{color:var(--text);}
+  .vs-items.bad li .ck{color:rgba(255,100,100,.45);}
+  .vs-items.good li .ck{color:var(--accent);}
+
+  /* FEATURES */
+  .feat-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:var(--border);border:1px solid var(--border);}
+  .feat{background:var(--card);padding:32px;transition:background .3s;}
+  .feat:hover{background:#181818;}
+  .feat-icon{width:36px;height:36px;border:1px solid var(--border2);display:flex;align-items:center;justify-content:center;margin-bottom:18px;font-size:15px;border-radius:6px;}
+  .feat h4{font-size:14px;font-weight:400;margin-bottom:8px;}
+  .feat p{font-size:13px;color:var(--muted);line-height:1.55;}
+
+  /* PRICING */
+  .price-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;}
+  .plan{border:1px solid var(--border);padding:48px 40px;position:relative;clip-path:polygon(0 0,calc(100% - 12px) 0,100% 12px,100% 100%,12px 100%,0 calc(100% - 12px));transition:border-color 0.3s,background 0.3s;}
+  .plan:hover{border-color:rgba(255,255,255,0.2);}
+  .plan.feat-plan{border-color:var(--accent);background:rgba(232,255,0,0.03);}
+  .plan.feat-plan::before{content:'RECOMMENDED';position:absolute;top:-1px;left:50%;transform:translateX(-50%);background:var(--accent);color:#000;font-family:'DM Mono',monospace;font-size:9px;letter-spacing:2px;padding:4px 12px;}
+  .p-name{font-family:'DM Mono',monospace;font-size:11px;letter-spacing:3px;text-transform:uppercase;color:var(--muted);margin-bottom:16px;}
+  .p-price{font-family:'Bebas Neue',sans-serif;font-size:64px;line-height:1;margin-bottom:8px;}
+  .p-price sup{font-size:28px;}
+  .p-price span{font-size:20px;color:var(--muted);}
+  .p-per{font-size:12px;color:var(--muted);margin-bottom:32px;}
+  .p-feats{list-style:none;margin-bottom:40px;}
+  .p-feats li{padding:10px 0;border-bottom:1px solid var(--border);font-size:13px;color:var(--muted);display:flex;gap:10px;align-items:center;}
+  .p-feats li span{color:var(--accent);}
+  /* FIX: Added type="button" in HTML to prevent accidental form submission; focus styles added */
+  .p-btn{width:100%;padding:14px;text-align:center;font-family:'DM Mono',monospace;font-size:11px;letter-spacing:2px;text-transform:uppercase;border:1px solid var(--border);background:transparent;color:var(--text);cursor:pointer;transition:all 0.2s;clip-path:polygon(0 0,calc(100% - 8px) 0,100% 8px,100% 100%,8px 100%,0 calc(100% - 8px));}
+  .p-btn:hover{border-color:var(--accent);color:var(--accent);}
+  .p-btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px;}
+  .plan.feat-plan .p-btn{background:var(--accent);color:#000;border-color:var(--accent);}
+  .plan.feat-plan .p-btn:hover{background:#fff;}
+
+  /* BETA */
+  .beta-wrap{border:1px solid var(--border);background:var(--card);display:grid;grid-template-columns:1fr 1fr;position:relative;overflow:hidden;}
+  .beta-left{padding:72px 64px;position:relative;z-index:2;}
+  .beta-left::before{content:'';position:absolute;top:0;left:0;right:0;height:1px;background:linear-gradient(90deg,var(--accent),var(--accent2),transparent);}
+  .beta-right{position:relative;overflow:hidden;background:#0e0e0e;display:flex;align-items:center;justify-content:center;border-left:1px solid var(--border);min-height:500px;}
+  .beta-h{font-family:'Bebas Neue',sans-serif;font-size:clamp(48px,5.5vw,78px);line-height:1;margin-bottom:16px;}
+  .beta-h em{color:var(--accent);font-style:normal;}
+  .beta-p{color:var(--muted);font-size:15px;line-height:1.7;max-width:380px;margin-bottom:36px;}
+  .beta-perks{display:flex;gap:28px;margin-bottom:36px;}
+  .perk-lbl{font-family:'DM Mono',monospace;font-size:9px;letter-spacing:2px;text-transform:uppercase;color:var(--muted);margin-top:5px;}
+  .perk-icon{font-size:18px;}
+  .beta-form{display:flex;gap:0;max-width:500px;position:relative;}
+  .beta-form input{flex:1;background:rgba(255,255,255,0.05);border:1px solid var(--border);border-right:none;color:var(--text);padding:14px 20px;font-family:'DM Mono',monospace;font-size:13px;outline:none;transition:border-color 0.2s;}
+  .beta-form input:focus{border-color:rgba(232,255,0,0.5);}
+  .beta-form input::placeholder{color:var(--muted);}
+  /* FIX: type="button" added in HTML */
+  .beta-form button{background:var(--accent);color:#000;border:none;padding:14px 28px;font-family:'DM Mono',monospace;font-size:11px;letter-spacing:2px;text-transform:uppercase;cursor:pointer;font-weight:500;transition:background 0.2s;clip-path:polygon(0 0,calc(100% - 8px) 0,100% 8px,100% 100%,0 100%);}
+  .beta-form button:hover{background:#fff;}
+  .beta-form button:focus-visible{outline:2px solid #fff;outline-offset:2px;}
+
+  .orbit-node {
+    position: absolute;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+  }
+
+  .orbit-icon {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    border: 1px solid rgba(255,255,255,0.25);
+    background: #000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .orbit-icon .material-symbols-outlined {
+    font-size: 14px;
+    font-variation-settings: 'FILL' 0, 'wght' 300, 'GRAD' 0, 'opsz' 20;
+  }
+
+  .orbit-icon.cyan   { border-color: rgba(0,212,255,0.4); }
+  .orbit-icon.yellow { border-color: rgba(232,255,0,0.4); }
+  .orbit-icon.white  { border-color: rgba(255,255,255,0.2); }
+
+  .orbit-icon.cyan   .material-symbols-outlined { color: rgba(0,212,255,0.85); }
+  .orbit-icon.yellow .material-symbols-outlined { color: rgba(232,255,0,0.9);  }
+  .orbit-icon.white  .material-symbols-outlined { color: rgba(255,255,255,0.5); }
+
+  .orbit-label {
+    margin-top: 5px;
+    font-family: 'DM Mono', monospace;
+    font-size: 7px;
+    font-weight: 300;
+    letter-spacing: 0.04em;
+    white-space: nowrap;
+  }
+
+  @keyframes pulse-center {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(232,255,0,0.3); }
+    50%       { box-shadow: 0 0 12px 4px rgba(232,255,0,0.15); }
+  }
+  .center-dot {
+    position: absolute;
+    width: 12px; height: 12px;
+    border-radius: 50%;
+    background: rgba(232,255,0,0.55);
+    top: 50%; left: 50%;
+    transform: translate(-50%,-50%);
+    animation: pulse-center 3s ease-in-out infinite;
+    z-index: 20;
+  }
+
+  @keyframes ping1 {
+    0%   { transform: translate(-50%,-50%) scale(1);   opacity: 0.5; }
+    100% { transform: translate(-50%,-50%) scale(3);   opacity: 0;   }
+  }
+  @keyframes ping2 {
+    0%   { transform: translate(-50%,-50%) scale(1);   opacity: 0.3; }
+    100% { transform: translate(-50%,-50%) scale(4);   opacity: 0;   }
+  }
+  .ping-ring {
+    position: absolute;
+    width: 14px; height: 14px;
+    border-radius: 50%;
+    border: 1px solid rgba(232,255,0,0.3);
+    top: 50%; left: 50%;
+    animation: ping1 3s ease-out infinite;
+    z-index: 19;
+  }
+  .ping-ring-2 {
+    position: absolute;
+    width: 14px; height: 14px;
+    border-radius: 50%;
+    border: 1px solid rgba(232,255,0,0.15);
+    top: 50%; left: 50%;
+    animation: ping2 3s ease-out 0.6s infinite;
+    z-index: 18;
+  }
+
+  footer{border-top:1px solid var(--border);padding:36px 48px;display:flex;justify-content:space-between;align-items:center;}
+  .f-logo{font-family:'Bebas Neue',sans-serif;font-size:17px;letter-spacing:5px;color:var(--muted);}
+  .f-logo em{color:var(--accent);font-style:normal;}
+  .f-txt{font-size:12px;color:var(--muted);}
+  .f-links{display:flex;gap:24px;}
+  .f-links a{font-family:'DM Mono',monospace;font-size:10px;letter-spacing:2px;text-transform:uppercase;color:var(--muted);text-decoration:none;transition:color .2s;}
+  .f-links a:hover{color:var(--text);}
+
+  .rev{opacity:0;transform:translateY(24px);transition:opacity .65s ease,transform .65s ease;}
+  .rev.on{opacity:1;transform:translateY(0);}
+
+  /* =============================================
+     REDUCED MOTION
+  ============================================= */
+  @media(prefers-reduced-motion:reduce){
+    *,*::before,*::after{animation-duration:0.01ms !important;animation-iteration-count:1 !important;transition-duration:0.01ms !important;}
+    .mq{animation:none;}
+    .rev{opacity:1;transform:none;transition:none;}
+    .hero-badge,h1,.hero-sub,.hero-btns,.hero-stats{opacity:1;animation:none;}
+  }
+
+  /* =============================================
+     MOBILE HAMBURGER MENU
+  ============================================= */
+  .hamburger{display:none;flex-direction:column;justify-content:center;gap:5px;width:40px;height:40px;background:none;border:none;cursor:pointer;padding:4px;z-index:200;}
+  .hamburger span{display:block;height:1px;background:var(--text);transition:transform .3s,opacity .3s,width .3s;}
+  .hamburger span:nth-child(1){width:24px;}
+  .hamburger span:nth-child(2){width:16px;}
+  .hamburger span:nth-child(3){width:20px;}
+  .hamburger.open span:nth-child(1){transform:translateY(6px) rotate(45deg);width:24px;}
+  .hamburger.open span:nth-child(2){opacity:0;width:0;}
+  .hamburger.open span:nth-child(3){transform:translateY(-6px) rotate(-45deg);width:24px;}
+
+  .mobile-menu{position:fixed;inset:0;background:rgba(12,12,12,0.98);backdrop-filter:blur(24px);z-index:150;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:8px;opacity:0;pointer-events:none;transition:opacity .35s ease;}
+  .mobile-menu.open{opacity:1;pointer-events:all;}
+  .mobile-menu a{font-family:'Bebas Neue',sans-serif;font-size:clamp(36px,10vw,56px);letter-spacing:3px;color:var(--muted);text-decoration:none;transition:color .2s;line-height:1.2;}
+  .mobile-menu a:hover,.mobile-menu a:focus{color:var(--accent);}
+  .mobile-menu .m-cta{margin-top:24px;background:var(--accent);color:#000;padding:16px 48px;font-family:'DM Mono',monospace;font-size:12px;letter-spacing:3px;text-transform:uppercase;font-weight:500;clip-path:polygon(0 0,calc(100% - 10px) 0,100% 10px,100% 100%,10px 100%,0 calc(100% - 10px));}
+
+  /* =============================================
+     TABLET  ≤ 1024px
+  ============================================= */
+  @media(max-width:1024px){
+    .steps{grid-template-columns:1fr 1fr;}
+    .feat-grid{grid-template-columns:1fr 1fr;}
+    .price-grid{grid-template-columns:1fr 1fr;}
+    .for-wrap{gap:40px;}
+    .vs-col{padding:36px 32px;}
+  }
+
+  /* =============================================
+     MOBILE  ≤ 768px
+  ============================================= */
+  @media(max-width:768px){
+    /* Hide custom cursor on touch devices */
+    .cursor,.cursor-ring{display:none;}
+    body{cursor:auto;}
+
+    /* NAV */
+    nav{padding:0 20px;height:56px;}
+    .nav-links{display:none;}
+    .nav-cta{display:none;}
+    .nav-mobile-right{display:flex;}
+    .hamburger{display:flex;}
+
+    /* HERO */
+    .hero{min-height:100svh;padding:80px 20px 48px;justify-content:center;overflow:visible;}
+    .hero-badge{font-size:10px;padding:5px 12px;margin-bottom:16px;}
+    h1{font-size:clamp(44px,13vw,72px);margin-bottom:16px;}
+    .hero-sub{font-size:15px;margin-bottom:24px;max-width:100%;}
+    .hero-btns{display:grid;grid-template-columns:1fr 1fr;gap:12px;width:100%;}
+    .btn-p{width:100%;text-align:center;padding:14px 16px;font-size:11px;}
+    .btn-g{display:flex;align-items:center;justify-content:center;width:100%;text-align:center;font-size:11px;padding:14px 8px;border:1px solid var(--border);letter-spacing:1.5px;}
+    .hero-stats{display:grid;grid-template-columns:1fr 1fr;gap:20px 16px;margin-top:28px;padding-top:24px;}
+    .s-num{font-size:32px;}
+
+    /* SECTIONS */
+    section{padding:64px 20px;}
+    .pt-0{padding-top:0;}
+    .sec-title{font-size:clamp(36px,10vw,56px);}
+    .sec-sub{font-size:14px;margin-bottom:40px;}
+
+    /* HOW IT WORKS — single column */
+    .steps{grid-template-columns:1fr;gap:1px;}
+    .step{padding:36px 24px;}
+    .step-num{font-size:60px;top:12px;right:16px;}
+    .xcard-art{padding-top:20px;}
+
+    /* WHO IT'S FOR */
+    .for-wrap{grid-template-columns:1fr;gap:32px;}
+    .for-illus{aspect-ratio:auto;padding:32px 24px;min-height:220px;}
+    .for-illus-title{font-size:40px;}
+    .for-list li{font-size:15px;}
+
+    /* VS */
+    .vs-wrap{grid-template-columns:1fr;}
+    .vs-col{padding:32px 24px;}
+    .vs-col.bad{border-right:none;border-bottom:1px solid var(--border);}
+
+    /* FEATURES */
+    .feat-grid{grid-template-columns:1fr 1fr;}
+    .feat{padding:24px 20px;}
+
+    /* PRICING — single column, prioritise featured plan */
+    .price-grid{grid-template-columns:1fr;}
+    .plan{padding:44px 32px 40px;}
+    /* Reorder: featured plan first on mobile */
+    .plan.feat-plan{order:-1;}
+
+    /* BETA */
+    .beta-wrap{grid-template-columns:1fr;}
+    .beta-right{display:none;} /* hide decorative SVG panel on mobile */
+    .beta-left{padding:48px 24px;}
+    .beta-h{font-size:clamp(44px,12vw,64px);}
+    .beta-p{font-size:14px;max-width:100%;}
+    .beta-perks{flex-wrap:wrap;gap:20px;}
+    .beta-form{flex-direction:column;gap:8px;}
+    .beta-form input{border-right:1px solid var(--border);width:100%;font-size:16px;} /* 16px prevents iOS zoom */
+    .beta-form button{width:100%;clip-path:polygon(0 0,calc(100% - 8px) 0,100% 8px,100% 100%,8px 100%,0 calc(100% - 8px));padding:16px;}
+
+    /* FOOTER */
+    footer{padding:32px 20px;flex-direction:column;gap:20px;text-align:center;}
+    .f-links{flex-wrap:wrap;justify-content:center;gap:16px;}
+  }
+
+  /* =============================================
+     SMALL MOBILE  ≤ 400px
+  ============================================= */
+  @media(max-width:400px){
+    h1{font-size:clamp(44px,13vw,64px);}
+    .feat-grid{grid-template-columns:1fr;}
+    .hero-stats{grid-template-columns:1fr 1fr;}
+    .price-grid{max-width:100%;}
+    .plan{padding:32px 20px;}
+    .beta-left{padding:40px 20px;}
+  }
+</style>
+</head>
+<body>
+<div class="cursor" id="cursor"></div>
+<div class="cursor-ring" id="ring"></div>
+
+<nav id="nav">
+  <a href="#" class="logo">ECHO<em>API</em></a>
+  <div class="nav-links">
+    <a href="#how">How It Works</a>
+    <a href="#for">Use Cases</a>
+    <a href="#pricing">Pricing</a>
+    <a href="#beta">Get Started</a>
+  </div>
+  <a href="signup.html" class="nav-cta">Get Started</a>
+  <div class="nav-mobile-right">
+    <a href="signup.html" class="nav-cta-mobile">Get Started</a>
+    <button class="hamburger" id="hamburger" aria-label="Open menu" aria-expanded="false" aria-controls="mobileMenu" type="button">
+      <span></span><span></span><span></span>
+    </button>
+  </div>
+</nav>
+
+<!-- MOBILE MENU OVERLAY -->
+<div class="mobile-menu" id="mobileMenu" role="dialog" aria-modal="true" aria-label="Navigation">
+  <a href="#how" class="m-link">How It Works</a>
+  <a href="#for" class="m-link">Use Cases</a>
+  <a href="#pricing" class="m-link">Pricing</a>
+  <a href="#beta" class="m-link">Get Started</a>
+  <a href="signup.html" class="m-cta m-link">Get Started</a>
+</div>
+
+<section class="hero">
+  <div class="hero-grid-bg"></div>
+  <div class="hero-badge">↗ Beta Access Open</div>
+  <h1>Smart Product<br><span class="o">Recs</span> <span class="y">In</span><br>10 Minutes</h1>
+  <p class="hero-sub">A minimal API that tracks user behavior and returns personalized product suggestions — no ML team, no complexity, no enterprise pricing.</p>
+  <div class="hero-btns">
+    <a href="signup.html" class="btn-p">Get Started Free</a>
+    <a href="#how" class="btn-g">See How It Works &#8594;</a>
+  </div>
+  <div class="hero-stats">
+    <div><div class="s-num counter" data-t="10">0</div><div class="s-lbl">Min Integration</div></div>
+    <div><div class="s-num">3</div><div class="s-lbl">API Endpoints</div></div>
+    <div><div class="s-num counter" data-t="5000">0</div><div class="s-lbl">Free Calls/Mo</div></div>
+    <div><div class="s-num">$0</div><div class="s-lbl">To Start</div></div>
+  </div>
+</section>
+
+<div class="mq-wrap">
+  <div class="mq">
+    <!-- First half -->
+    <div class="mq-i"><span class="d">&#9670;</span> REST API</div>
+    <div class="mq-i"><span class="d">&#9670;</span> Real-time Suggestions</div>
+    <div class="mq-i"><span class="d">&#9670;</span> No ML Team Needed</div>
+    <div class="mq-i"><span class="d">&#9670;</span> Shopify Compatible</div>
+    <div class="mq-i"><span class="d">&#9670;</span> 10 Min Setup</div>
+    <div class="mq-i"><span class="d">&#9670;</span> Item Similarity</div>
+    <div class="mq-i"><span class="d">&#9670;</span> User-Based Recs</div>
+    <div class="mq-i"><span class="d">&#9670;</span> Affordable Pricing</div>
+    <!-- FIX: Second half is exact duplicate for seamless loop -->
+    <div class="mq-i"><span class="d">&#9670;</span> REST API</div>
+    <div class="mq-i"><span class="d">&#9670;</span> Real-time Suggestions</div>
+    <div class="mq-i"><span class="d">&#9670;</span> No ML Team Needed</div>
+    <div class="mq-i"><span class="d">&#9670;</span> Shopify Compatible</div>
+    <div class="mq-i"><span class="d">&#9670;</span> 10 Min Setup</div>
+    <div class="mq-i"><span class="d">&#9670;</span> Item Similarity</div>
+    <div class="mq-i"><span class="d">&#9670;</span> User-Based Recs</div>
+    <div class="mq-i"><span class="d">&#9670;</span> Affordable Pricing</div>
+  </div>
+</div>
+
+<!-- HOW IT WORKS -->
+<section id="how">
+  <div class="sec-label">How It Works</div>
+  <div class="sec-title rev">Three Calls. That's It.</div>
+  <p class="sec-sub rev">Track events. Auto-train. Get recommendations. No ML expertise required.</p>
+  <div class="steps rev">
+    <div class="step">
+      <div class="step-num">01</div>
+      <div class="step-icon"><span class="material-symbols-outlined">arrow_upward</span></div>
+      <h3>Send Events <span style="font-family:'DM Mono',monospace;font-size:9px;letter-spacing:2px;color:var(--accent);border:1px solid rgba(232,255,0,0.3);padding:3px 8px;vertical-align:middle;text-transform:uppercase">Coming Soon</span></h3>
+      <p>Track what users view, click, and buy. One POST request per event — no SDKs, no client-side scripts.</p>
+      <div class="xcard-art">
+        <svg class="art-svg" viewBox="0 0 300 210" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <rect x="20" y="10" width="260" height="185" rx="6" stroke="rgba(255,255,255,0.08)" stroke-width="1"/>
+          <rect x="20" y="10" width="260" height="28" rx="6" fill="rgba(255,255,255,0.04)"/>
+          <circle cx="38" cy="24" r="4" fill="rgba(255,255,255,0.07)"/>
+          <circle cx="52" cy="24" r="4" fill="rgba(255,255,255,0.07)"/>
+          <circle cx="66" cy="24" r="4" fill="rgba(255,255,255,0.07)"/>
+          <rect x="82" y="17" width="150" height="14" rx="3" fill="rgba(255,255,255,0.04)" stroke="rgba(255,255,255,0.06)" stroke-width="0.5"/>
+          <text x="157" y="27" font-family="monospace" font-size="6" fill="rgba(255,255,255,0.22)" text-anchor="middle">POST /track-event</text>
+          <rect x="36" y="50" width="228" height="118" rx="4" fill="rgba(0,0,0,0.25)" stroke="rgba(255,255,255,0.06)" stroke-width="0.5"/>
+          <text x="48" y="68" font-family="monospace" font-size="7.5" fill="rgba(255,255,255,0.12)">{</text>
+          <text x="60" y="84" font-family="monospace" font-size="7.5" fill="#ff9580">"user_id"</text>
+          <text x="118" y="84" font-family="monospace" font-size="7.5" fill="rgba(255,255,255,0.18)">: </text>
+          <text x="126" y="84" font-family="monospace" font-size="7.5" fill="#a8ff78">"u_123"</text>
+          <text x="172" y="84" font-family="monospace" font-size="7.5" fill="rgba(255,255,255,0.18)">,</text>
+          <text x="60" y="100" font-family="monospace" font-size="7.5" fill="#ff9580">"item_id"</text>
+          <text x="118" y="100" font-family="monospace" font-size="7.5" fill="rgba(255,255,255,0.18)">: </text>
+          <text x="126" y="100" font-family="monospace" font-size="7.5" fill="#a8ff78">"shoe_45"</text>
+          <text x="182" y="100" font-family="monospace" font-size="7.5" fill="rgba(255,255,255,0.18)">,</text>
+          <text x="60" y="116" font-family="monospace" font-size="7.5" fill="#ff9580">"event"</text>
+          <text x="106" y="116" font-family="monospace" font-size="7.5" fill="rgba(255,255,255,0.18)">: </text>
+          <text x="114" y="116" font-family="monospace" font-size="7.5" fill="#e8ff00">"view"</text>
+          <text x="48" y="132" font-family="monospace" font-size="7.5" fill="rgba(255,255,255,0.12)">}</text>
+          <rect x="190" y="150" width="62" height="10" rx="5" fill="rgba(168,255,120,0.1)" stroke="rgba(168,255,120,0.2)" stroke-width="0.5"/>
+          <text x="221" y="158" font-family="monospace" font-size="5.5" fill="#a8ff78" text-anchor="middle">200 OK</text>
+          <line x1="36" y1="76" x2="264" y2="76" stroke="rgba(232,255,0,0.05)" stroke-width="8">
+            <animate attributeName="y1" values="50;168;50" dur="3.5s" repeatCount="indefinite"/>
+            <animate attributeName="y2" values="50;168;50" dur="3.5s" repeatCount="indefinite"/>
+          </line>
+        </svg>
+      </div>
+    </div>
+
+    <div class="step">
+      <div class="step-num">02</div>
+      <div class="step-icon"><span class="material-symbols-outlined">bolt</span></div>
+      <h3>Auto Train <span style="font-family:'DM Mono',monospace;font-size:9px;letter-spacing:2px;color:var(--accent);border:1px solid rgba(232,255,0,0.3);padding:3px 8px;vertical-align:middle;text-transform:uppercase">Coming Soon</span></h3>
+      <p>We handle the recommendation logic automatically. No configuration. No ML expertise needed.</p>
+      <div class="xcard-art">
+        <svg class="art-svg" viewBox="0 0 300 210" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <rect x="100" y="75" width="100" height="60" rx="4" stroke="rgba(232,255,0,0.22)" stroke-width="1" fill="rgba(232,255,0,0.02)"/>
+          <text x="150" y="101" font-family="monospace" font-size="7" fill="rgba(232,255,0,0.55)" text-anchor="middle">ECHO</text>
+          <text x="150" y="114" font-family="monospace" font-size="7" fill="rgba(232,255,0,0.35)" text-anchor="middle">ENGINE</text>
+          <circle cx="42" cy="68" r="11" stroke="rgba(255,255,255,0.09)" stroke-width="1" fill="rgba(255,255,255,0.02)"/>
+          <text x="42" y="71" font-family="monospace" font-size="5.5" fill="rgba(255,255,255,0.28)" text-anchor="middle">view</text>
+          <circle cx="42" cy="105" r="11" stroke="rgba(255,255,255,0.09)" stroke-width="1" fill="rgba(255,255,255,0.02)"/>
+          <text x="42" y="108" font-family="monospace" font-size="5.5" fill="rgba(255,255,255,0.28)" text-anchor="middle">click</text>
+          <circle cx="42" cy="142" r="11" stroke="rgba(255,255,255,0.09)" stroke-width="1" fill="rgba(255,255,255,0.02)"/>
+          <text x="42" y="145" font-family="monospace" font-size="5.5" fill="rgba(255,255,255,0.28)" text-anchor="middle">buy</text>
+          <line x1="53" y1="68" x2="100" y2="90" stroke="rgba(255,255,255,0.06)" stroke-width="0.8"/>
+          <line x1="53" y1="105" x2="100" y2="105" stroke="rgba(255,255,255,0.06)" stroke-width="0.8"/>
+          <line x1="53" y1="142" x2="100" y2="120" stroke="rgba(255,255,255,0.06)" stroke-width="0.8"/>
+          <circle cx="258" cy="83" r="11" stroke="rgba(0,212,255,0.18)" stroke-width="1" fill="rgba(0,212,255,0.03)"/>
+          <text x="258" y="86" font-family="monospace" font-size="5" fill="rgba(0,212,255,0.55)" text-anchor="middle">rec_1</text>
+          <circle cx="258" cy="105" r="11" stroke="rgba(0,212,255,0.18)" stroke-width="1" fill="rgba(0,212,255,0.03)"/>
+          <text x="258" y="108" font-family="monospace" font-size="5" fill="rgba(0,212,255,0.55)" text-anchor="middle">rec_2</text>
+          <circle cx="258" cy="127" r="11" stroke="rgba(0,212,255,0.18)" stroke-width="1" fill="rgba(0,212,255,0.03)"/>
+          <text x="258" y="130" font-family="monospace" font-size="5" fill="rgba(0,212,255,0.55)" text-anchor="middle">rec_3</text>
+          <line x1="200" y1="90" x2="247" y2="83" stroke="rgba(0,212,255,0.09)" stroke-width="0.8"/>
+          <line x1="200" y1="105" x2="247" y2="105" stroke="rgba(0,212,255,0.09)" stroke-width="0.8"/>
+          <line x1="200" y1="120" x2="247" y2="127" stroke="rgba(0,212,255,0.09)" stroke-width="0.8"/>
+          <rect x="90" y="150" width="120" height="18" rx="9" fill="rgba(232,255,0,0.05)" stroke="rgba(232,255,0,0.14)" stroke-width="0.5"/>
+          <text x="150" y="162" font-family="monospace" font-size="6.5" fill="rgba(232,255,0,0.45)" text-anchor="middle">POST /train</text>
+          <rect x="96" y="71" width="108" height="68" rx="6" stroke="rgba(232,255,0,0.1)" stroke-width="2" fill="none">
+            <animate attributeName="opacity" values="0.8;0;0.8" dur="2.5s" repeatCount="indefinite"/>
+            <animate attributeName="stroke-width" values="2;5;2" dur="2.5s" repeatCount="indefinite"/>
+          </rect>
+        </svg>
+      </div>
+    </div>
+
+    <div class="step">
+      <div class="step-num">03</div>
+      <div class="step-icon"><span class="material-symbols-outlined">visibility</span></div>
+      <h3>Get Results</h3>
+      <p>Retrieve personalized suggestions in milliseconds. Ship to your UI.</p>
+      <div class="xcard-art">
+        <svg class="art-svg" viewBox="0 0 300 210" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <rect x="18" y="8" width="264" height="185" rx="5" stroke="rgba(255,255,255,0.07)" stroke-width="1" fill="rgba(0,0,0,0.15)"/>
+          <rect x="18" y="8" width="264" height="24" rx="5" fill="rgba(255,255,255,0.03)"/>
+          <circle cx="33" cy="20" r="3.5" fill="rgba(255,255,255,0.06)"/>
+          <circle cx="45" cy="20" r="3.5" fill="rgba(255,255,255,0.06)"/>
+          <circle cx="57" cy="20" r="3.5" fill="rgba(255,255,255,0.06)"/>
+          <text x="150" y="24" font-family="monospace" font-size="5.5" fill="rgba(255,255,255,0.18)" text-anchor="middle">GET /recommend?user_id=123</text>
+          <text x="32" y="50" font-family="monospace" font-size="6" fill="rgba(168,255,120,0.45)">recommendations[3]</text>
+          <rect x="26" y="58" width="75" height="96" rx="3" stroke="rgba(232,255,0,0.28)" stroke-width="0.8" fill="rgba(232,255,0,0.02)"/>
+          <rect x="32" y="64" width="63" height="46" rx="2" fill="rgba(255,255,255,0.03)" stroke="rgba(255,255,255,0.06)" stroke-width="0.5"/>
+          <ellipse cx="63" cy="87" rx="18" ry="14" stroke="rgba(232,255,0,0.2)" stroke-width="0.8" fill="rgba(232,255,0,0.04)"/>
+          <line x1="45" y1="80" x2="81" y2="94" stroke="rgba(232,255,0,0.1)" stroke-width="0.5"/>
+          <line x1="45" y1="94" x2="81" y2="80" stroke="rgba(232,255,0,0.1)" stroke-width="0.5"/>
+          <text x="63" y="121" font-family="monospace" font-size="5.5" fill="rgba(255,255,255,0.35)" text-anchor="middle">shoe_12</text>
+          <rect x="34" y="127" width="59" height="7" rx="3.5" fill="rgba(232,255,0,0.08)" stroke="rgba(232,255,0,0.14)" stroke-width="0.5"/>
+          <text x="63" y="133" font-family="monospace" font-size="4" fill="rgba(232,255,0,0.5)" text-anchor="middle">TOP PICK</text>
+          <rect x="32" y="138" width="63" height="10" rx="2" fill="rgba(232,255,0,0.07)" stroke="rgba(232,255,0,0.14)" stroke-width="0.5"/>
+          <text x="63" y="145.5" font-family="monospace" font-size="4.5" fill="rgba(232,255,0,0.45)" text-anchor="middle">ADD TO CART</text>
+          <rect x="112" y="58" width="75" height="96" rx="3" stroke="rgba(255,255,255,0.05)" stroke-width="0.8" fill="rgba(255,255,255,0.01)"/>
+          <rect x="118" y="64" width="63" height="46" rx="2" fill="rgba(255,255,255,0.02)" stroke="rgba(255,255,255,0.05)" stroke-width="0.5"/>
+          <ellipse cx="149" cy="87" rx="18" ry="14" stroke="rgba(255,255,255,0.08)" stroke-width="0.8" fill="rgba(255,255,255,0.02)"/>
+          <text x="149" y="121" font-family="monospace" font-size="5.5" fill="rgba(255,255,255,0.22)" text-anchor="middle">shoe_98</text>
+          <rect x="118" y="138" width="63" height="10" rx="2" fill="rgba(255,255,255,0.03)" stroke="rgba(255,255,255,0.06)" stroke-width="0.5"/>
+          <text x="149" y="145.5" font-family="monospace" font-size="4.5" fill="rgba(255,255,255,0.18)" text-anchor="middle">ADD TO CART</text>
+          <rect x="198" y="58" width="75" height="96" rx="3" stroke="rgba(255,255,255,0.05)" stroke-width="0.8" fill="rgba(255,255,255,0.01)"/>
+          <rect x="204" y="64" width="63" height="46" rx="2" fill="rgba(255,255,255,0.02)" stroke="rgba(255,255,255,0.05)" stroke-width="0.5"/>
+          <ellipse cx="235" cy="87" rx="18" ry="14" stroke="rgba(255,255,255,0.08)" stroke-width="0.8" fill="rgba(255,255,255,0.02)"/>
+          <text x="235" y="121" font-family="monospace" font-size="5.5" fill="rgba(255,255,255,0.22)" text-anchor="middle">shoe_77</text>
+          <rect x="204" y="138" width="63" height="10" rx="2" fill="rgba(255,255,255,0.03)" stroke="rgba(255,255,255,0.06)" stroke-width="0.5"/>
+          <text x="235" y="145.5" font-family="monospace" font-size="4.5" fill="rgba(255,255,255,0.18)" text-anchor="middle">ADD TO CART</text>
+          <rect x="24" y="56" width="79" height="100" rx="4" stroke="rgba(232,255,0,0.14)" stroke-width="0.8" fill="none">
+            <animate attributeName="opacity" values="1;0.15;1" dur="2s" repeatCount="indefinite"/>
+          </rect>
+        </svg>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- WHO IT'S FOR -->
+<section id="for" class="pt-0">
+  <div class="sec-label">Who It's For</div>
+  <div class="for-wrap">
+    <div>
+      <div class="sec-title rev">Built for<br><span style="color:var(--accent)">Builders</span></div>
+      <ul class="for-list">
+        <li class="rev"><span class="for-arrow">&#8594;</span> Shopify Store Owners</li>
+        <li class="rev"><span class="for-arrow">&#8594;</span> Small E-commerce Brands</li>
+        <li class="rev"><span class="for-arrow">&#8594;</span> Indie SaaS Founders</li>
+        <li class="rev"><span class="for-arrow">&#8594;</span> Marketplace Builders</li>
+        <li class="rev"><span class="for-arrow">&#8594;</span> Mobile App Developers</li>
+      </ul>
+    </div>
+    <div class="for-illus rev">
+      <div>
+        <div class="for-illus-title">No ML<br>Engineer?<br><em>Perfect.</em></div>
+      </div>
+      <div class="for-illus-sub">Built for teams without data scientists. Intelligent recs shouldn't require a PhD.</div>
+      <svg class="for-illus-art" viewBox="0 0 300 300" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <circle cx="150" cy="150" r="120" stroke="white" stroke-width="1"/>
+        <circle cx="150" cy="150" r="80" stroke="white" stroke-width="0.7"/>
+        <circle cx="150" cy="150" r="40" stroke="white" stroke-width="0.5"/>
+        <line x1="30" y1="150" x2="270" y2="150" stroke="white" stroke-width="0.5"/>
+        <line x1="150" y1="30" x2="150" y2="270" stroke="white" stroke-width="0.5"/>
+        <line x1="65" y1="65" x2="235" y2="235" stroke="white" stroke-width="0.3"/>
+        <line x1="235" y1="65" x2="65" y2="235" stroke="white" stroke-width="0.3"/>
+        <circle cx="150" cy="30" r="4" fill="white"/>
+        <circle cx="270" cy="150" r="4" fill="white"/>
+        <circle cx="150" cy="270" r="4" fill="white"/>
+        <circle cx="30" cy="150" r="4" fill="white"/>
+      </svg>
+    </div>
+  </div>
+</section>
+
+<!-- COMPARISON -->
+<section class="pt-0">
+  <div class="sec-label">Why Not Enterprise?</div>
+  <div class="sec-title rev">Enterprise Tools Are <span style="color:rgba(255,80,80,0.65)">Overkill</span></div>
+  <p class="sec-sub rev">AWS Personalize, Google Recs AI, Azure Personalizer — built for 500-person engineering orgs.</p>
+  <div class="vs-wrap rev">
+    <div class="vs-col bad">
+      <div class="vs-lbl bad">&#10005; Enterprise Tools</div>
+      <ul class="vs-items bad">
+        <li><span class="ck">&#10005;</span> Months of setup time</li>
+        <li><span class="ck">&#10005;</span> $500 to $5,000+/month</li>
+        <li><span class="ck">&#10005;</span> Requires ML expertise</li>
+        <li><span class="ck">&#10005;</span> Complex infrastructure</li>
+        <li><span class="ck">&#10005;</span> Built for large enterprises</li>
+      </ul>
+    </div>
+    <div class="vs-col good">
+      <div class="vs-lbl good">&#10003; EchoAPI</div>
+      <ul class="vs-items good">
+        <li><span class="ck">&#10003;</span> 10 minute integration</li>
+        <li><span class="ck">&#10003;</span> Free to $79/month</li>
+        <li><span class="ck">&#10003;</span> Zero ML knowledge needed</li>
+        <li><span class="ck">&#10003;</span> Three endpoints total</li>
+        <li><span class="ck">&#10003;</span> Built for small teams</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- FEATURES -->
+<section class="pt-0">
+  <div class="sec-label">V1 Features</div>
+  <div class="sec-title rev">Everything You Need.<br>Nothing You Don't.</div>
+  <div class="feat-grid rev">
+    <div class="feat"><div class="feat-icon"><span class="material-symbols-outlined">lock</span></div><h4>API Key Auth</h4><p>All endpoints protected via <code style="font-family:'DM Mono',monospace;font-size:11px">X-API-Key</code> header. Multiple keys supported.</p></div>
+    <div class="feat"><div class="feat-icon"><span class="material-symbols-outlined">bolt</span></div><h4>Redis Caching</h4><p>Recommendations cached per <code style="font-family:'DM Mono',monospace;font-size:11px">(user_id, limit)</code> pair with a 5-minute TTL via Upstash Redis.</p></div>
+    <div class="feat"><div class="feat-icon"><span class="material-symbols-outlined">person</span></div><h4>Supabase Personalization</h4><p>Fetches <code style="font-family:'DM Mono',monospace;font-size:11px">preferred_category</code> from Supabase and boosts matching items by +30 popularity score.</p></div>
+    <div class="feat"><div class="feat-icon"><span class="material-symbols-outlined">shield</span></div><h4>Rate Limiting</h4><p>Per-IP rate limiting via SlowAPI. 60 req/min on recommendations, 20 req/min on root.</p></div>
+    <div class="feat"><div class="feat-icon"><span class="material-symbols-outlined">task</span></div><h4>Background Tasks</h4><p>Non-blocking analytics logging fires after each response. Zero impact on latency.</p></div>
+    <div class="feat"><div class="feat-icon"><span class="material-symbols-outlined">deployed_code</span></div><h4>Docker & Railway</h4><p>Ship instantly with included <code style="font-family:'DM Mono',monospace;font-size:11px">Dockerfile</code>, <code style="font-family:'DM Mono',monospace;font-size:11px">docker-compose.yml</code>, and <code style="font-family:'DM Mono',monospace;font-size:11px">railway.toml</code>.</p></div>
+  </div>
+</section>
+
+<!-- PRICING -->
+<section id="pricing" class="pt-0">
+  <div class="sec-label">Pricing</div>
+  <div class="sec-title rev">Simple Pricing.<br><span style="color:var(--accent)">No Surprises.</span></div>
+  <div class="price-grid rev">
+    <div class="plan">
+      <div class="p-name">Free</div>
+      <div class="p-price"><sup>$</sup>0</div>
+      <div class="p-per">forever</div>
+      <ul class="p-feats">
+        <li><span>&#10003;</span> 5,000 API calls/month</li>
+        <li><span>&#10003;</span> Basic recommendations</li>
+        <li><span>&#10003;</span> REST API access</li>
+        <li><span>&#10003;</span> Community support</li>
+      </ul>
+      <a href="signup.html?plan=free" style="text-decoration:none"><button type="button" class="p-btn">Get Started Free</button></a>
+    </div>
+    <div class="plan feat-plan">
+      <div class="p-name">Starter</div>
+      <div class="p-price"><sup>$</sup>29<span>/mo</span></div>
+      <div class="p-per">billed monthly</div>
+      <ul class="p-feats">
+        <li><span>&#10003;</span> 100,000 API calls/month</li>
+        <li><span>&#10003;</span> Priority processing</li>
+        <li><span>&#10003;</span> Advanced analytics</li>
+        <li><span>&#10003;</span> Email support</li>
+      </ul>
+      <a href="signup.html?plan=starter" style="text-decoration:none"><button type="button" class="p-btn">Start Free Trial</button></a>
+    </div>
+    <div class="plan">
+      <div class="p-name">Growth</div>
+      <div class="p-price"><sup>$</sup>79<span>/mo</span></div>
+      <div class="p-per">billed monthly</div>
+      <ul class="p-feats">
+        <li><span>&#10003;</span> 500,000 API calls/month</li>
+        <li><span>&#10003;</span> Advanced ML models</li>
+        <li><span>&#10003;</span> Custom integrations</li>
+        <li><span>&#10003;</span> Dedicated support</li>
+      </ul>
+      <a href="signup.html?plan=growth" style="text-decoration:none"><button type="button" class="p-btn">Get Growth Plan</button></a>
+    </div>
+  </div>
+</section>
+
+<!-- CTA -->
+<section id="beta" style="padding-bottom:0">
+  <div class="beta-wrap">
+    <div class="beta-left">
+      <div class="sec-label" style="margin-bottom:20px">Get Started</div>
+      <div class="beta-h">Your API<br><em>Key</em><br>Awaits</div>
+      <p class="beta-p">Sign up in seconds. Free tier gets you 5,000 calls/month and a live API key instantly — no credit card required. Upgrade anytime.</p>
+      <div class="beta-perks">
+        <div><div class="perk-icon"><span class="material-symbols-outlined">key</span></div><div class="perk-lbl">Instant API Key</div></div>
+        <div><div class="perk-icon"><span class="material-symbols-outlined">bolt</span></div><div class="perk-lbl">Live in Minutes</div></div>
+        <div><div class="perk-icon"><span class="material-symbols-outlined">credit_card_off</span></div><div class="perk-lbl">No Card on Free</div></div>
+      </div>
+      <div style="display:flex;gap:14px;flex-wrap:wrap;margin-top:8px;">
+        <a href="signup.html" class="btn-p" style="display:inline-block">Create Free Account</a>
+        <a href="signup.html?mode=login" class="btn-g" style="align-self:center">Sign In &#8594;</a>
+      </div>
+    </div>
+    <div class="beta-right" id="container">
+
+    <!-- SVG layer: rings, crosshair, connector lines, shockwave -->
+    <svg id="orbital" viewBox="0 0 400 500" fill="none" xmlns="http://www.w3.org/2000/svg"
+        style="width:100%;height:100%;position:absolute;inset:0;z-index:1">
+
+      <ellipse cx="200" cy="250" rx="165" ry="165" stroke="rgba(255,255,255,0.04)" stroke-width="1"/>
+      <ellipse cx="200" cy="250" rx="115" ry="115" stroke="rgba(255,255,255,0.05)" stroke-width="0.8"/>
+      <ellipse cx="200" cy="250" rx="68"  ry="68"  stroke="rgba(232,255,0,0.07)"   stroke-width="0.8"/>
+      <ellipse cx="200" cy="250" rx="30"  ry="30"  stroke="rgba(232,255,0,0.14)"   stroke-width="1"/>
+
+      <line x1="0"   y1="250" x2="400" y2="250" stroke="rgba(255,255,255,0.025)" stroke-width="0.5"/>
+      <line x1="200" y1="0"   x2="200" y2="500" stroke="rgba(255,255,255,0.025)" stroke-width="0.5"/>
+
+      <line id="line0" stroke="rgba(0,212,255,0.07)"   stroke-width="0.8"/>
+      <line id="line1" stroke="rgba(255,255,255,0.04)" stroke-width="0.8"/>
+      <line id="line2" stroke="rgba(255,255,255,0.04)" stroke-width="0.8"/>
+      <line id="line3" stroke="rgba(232,255,0,0.07)"   stroke-width="0.8"/>
+      <line id="line4" stroke="rgba(255,255,255,0.03)" stroke-width="0.8"/>
+
+      <!-- Shockwave ripple -->
+      <circle cx="200" cy="250" r="50" stroke="rgba(232,255,0,0.04)" stroke-width="60" fill="none">
+        <animate attributeName="r"       values="0;210;0"  dur="6s" repeatCount="indefinite"/>
+        <animate attributeName="opacity" values="0.35;0;0" dur="6s" repeatCount="indefinite"/>
+      </circle>
+    </svg>
+
+    <!-- Center orb -->
+    <div class="center-dot"></div>
+    <div class="ping-ring"></div>
+    <div class="ping-ring-2"></div>
+
+    <!-- Orbiting icon nodes -->
+    <div class="orbit-node" id="node0" style="z-index:5">
+      <div class="orbit-icon cyan">
+        <span class="material-symbols-outlined">database</span>
+      </div>
+      <span class="orbit-label" style="color:rgba(0,212,255,0.4)">user_events</span>
+    </div>
+
+    <div class="orbit-node" id="node1" style="z-index:5">
+      <div class="orbit-icon white">
+        <span class="material-symbols-outlined">graph_8</span>
+      </div>
+      <span class="orbit-label" style="color:rgba(255,255,255,0.18)">train</span>
+    </div>
+
+    <div class="orbit-node" id="node2" style="z-index:5">
+      <div class="orbit-icon white">
+        <span class="material-symbols-outlined">web_stories</span>
+      </div>
+      <span class="orbit-label" style="color:rgba(255,255,255,0.18)">similarity</span>
+    </div>
+
+    <div class="orbit-node" id="node3" style="z-index:5">
+      <div class="orbit-icon yellow">
+        <span class="material-symbols-outlined">lightbulb_2</span>
+      </div>
+      <span class="orbit-label" style="color:rgba(232,255,0,0.38)">recommend</span>
+    </div>
+
+    <div class="orbit-node" id="node4" style="z-index:5">
+      <div class="orbit-icon white">
+        <span class="material-symbols-outlined">analytics</span>
+      </div>
+      <span class="orbit-label" style="color:rgba(255,255,255,0.1)"></span>
+    </div>
+  </div>
+  </div>
+</section>
+
+<footer>
+  <div class="f-logo">ECHO<em>API</em></div>
+  <div class="f-txt">Built for modern e-commerce. Simple. Fast. Affordable.</div>
+  <div class="f-links">
+    <a href="#">Docs</a>
+    <a href="#">Privacy</a>
+    <a href="#">Terms</a>
+    <a href="#">Contact</a>
+  </div>
+</footer>
+
+<script>
+  // FIX: Custom cursor — uses transform translate so centering is always accurate.
+  // Also hides the dot when the mouse leaves the window.
+  const cur = document.getElementById('cursor');
+  const rng = document.getElementById('ring');
+  let mx = 0, my = 0, rx = 0, ry = 0;
+
+  document.addEventListener('mousemove', e => {
+    mx = e.clientX;
+    my = e.clientY;
+    cur.style.left = mx + 'px';
+    cur.style.top = my + 'px';
+    cur.classList.remove('hidden');
+  });
+
+  // FIX: Hide cursor dot when mouse leaves the viewport
+  document.addEventListener('mouseleave', () => cur.classList.add('hidden'));
+  document.addEventListener('mouseenter', () => cur.classList.remove('hidden'));
+
+  // Ring smoothly follows with lerp
+  (function tick() {
+    rx += (mx - rx) * 0.13;
+    ry += (my - ry) * 0.13;
+    rng.style.left = rx + 'px';
+    rng.style.top = ry + 'px';
+    requestAnimationFrame(tick);
+  })();
+
+  // Hover expand ring
+  document.querySelectorAll('a, button, .xcard, .for-list li, .plan, .feat').forEach(el => {
+    el.addEventListener('mouseenter', () => rng.classList.add('hov'));
+    el.addEventListener('mouseleave', () => rng.classList.remove('hov'));
+  });
+
+  // FIX: Use window.scrollY (universally supported) instead of bare scrollY
+  window.addEventListener('scroll', () => {
+    document.getElementById('nav').classList.toggle('scrolled', window.scrollY > 50);
+  }, { passive: true });
+
+  // Scroll reveal
+  const ro = new IntersectionObserver(entries => {
+    entries.forEach(e => {
+      if (e.isIntersecting) {
+        e.target.classList.add('on');
+        ro.unobserve(e.target);
+      }
+    });
+  }, { threshold: 0, rootMargin: "0px 0px -40px 0px" });
+  document.querySelectorAll('.rev').forEach(el => ro.observe(el));
+
+  // FIX: Counter IntersectionObserver now disconnects after firing to prevent duplicate runs
+  function runCounter(el, target) {
+    const start = performance.now();
+    const fmt = target >= 1000 ? n => n.toLocaleString() : n => String(n);
+    function update(now) {
+      const progress = Math.min((now - start) / 1400, 1);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      el.textContent = fmt(Math.round(eased * target));
+      if (progress < 1) requestAnimationFrame(update);
+    }
+    requestAnimationFrame(update);
+  }
+
+  document.querySelectorAll('.counter').forEach(el => {
+    const obs = new IntersectionObserver(entries => {
+      entries.forEach(e => {
+        if (e.isIntersecting) {
+          runCounter(e.target, +e.target.dataset.t);
+          obs.disconnect(); // FIX: disconnect so it only fires once
+        }
+      });
+    }, { threshold: 0.5 });
+    obs.observe(el);
+  });
+
+  function openMenu() {
+    hamburger.classList.add('open');
+    mobileMenu.classList.add('open');
+    hamburger.setAttribute('aria-expanded', 'true');
+    document.body.style.overflow = 'hidden';
+  }
+
+  function closeMenu() {
+    hamburger.classList.remove('open');
+    mobileMenu.classList.remove('open');
+    hamburger.setAttribute('aria-expanded', 'false');
+    document.body.style.overflow = '';
+  }
+
+  hamburger.addEventListener('click', () => {
+    hamburger.classList.contains('open') ? closeMenu() : openMenu();
+  });
+
+  mobileMenu.querySelectorAll('.m-link').forEach(link => {
+    link.addEventListener('click', closeMenu);
+  });
+
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && mobileMenu.classList.contains('open')) closeMenu();
+  });
+
+  // Hide custom cursor on touch/pointer: coarse devices
+  if (window.matchMedia('(hover: none), (pointer: coarse)').matches) {
+    cur.style.display = 'none';
+    rng.style.display = 'none';
+  }
+
+  // beta-right animation
+  const CX = 200, CY = 250, SVG_W = 400, SVG_H = 500;
+
+  const nodes = [
+    { id: 0, angle: 270, radius: 165 },
+    { id: 1, angle: 20,  radius: 145 },
+    { id: 2, angle: 195, radius: 145 },
+    { id: 3, angle: 90,  radius: 165 },
+    { id: 4, angle: 135, radius: 145 },
+  ];
+
+  function calcOpacity(angleDeg) {
+    const rad = (angleDeg * Math.PI) / 180;
+    return Math.max(0.35, Math.min(1, 0.4 + 0.6 * ((1 + Math.sin(rad)) / 2)));
+  }
+
+  let rotAngle = 0;
+  let last = null;
+
+  function tick(ts) {
+    if (!last) last = ts;
+    const delta = ts - last;
+    last = ts;
+
+    // Slow: ~75s per full revolution (0.0048 deg/ms)
+    rotAngle = (rotAngle + delta * 0.0048) % 360;
+
+    const container = document.getElementById('container');
+    const rect = container.getBoundingClientRect();
+    const scaleX = rect.width  / SVG_W;
+    const scaleY = rect.height / SVG_H;
+
+    nodes.forEach((n) => {
+      const totalAngle = (n.angle + rotAngle) % 360;
+      const rad = (totalAngle * Math.PI) / 180;
+      const svgX = CX + n.radius * Math.cos(rad);
+      const svgY = CY + n.radius * Math.sin(rad);
+      const cssX = svgX * scaleX;
+      const cssY = svgY * scaleY;
+      const opacity = calcOpacity(totalAngle);
+      const scale = 0.78 + 0.28 * ((1 + Math.sin(rad)) / 2);
+      const zIndex = Math.round(5 + 4 * Math.cos(rad));
+
+      const nodeEl = document.getElementById(`node${n.id}`);
+      if (nodeEl) {
+        nodeEl.style.left      = cssX + 'px';
+        nodeEl.style.top       = cssY + 'px';
+        nodeEl.style.opacity   = opacity;
+        nodeEl.style.zIndex    = zIndex;
+        nodeEl.style.transform = `translate(-50%, -50%) scale(${scale.toFixed(3)})`;
+      }
+
+      const lineEl = document.getElementById(`line${n.id}`);
+      if (lineEl) {
+        const dx = CX - svgX, dy = CY - svgY;
+        const dist = Math.sqrt(dx*dx + dy*dy);
+        const ex = svgX + dx * (1 - 18/dist);
+        const ey = svgY + dy * (1 - 18/dist);
+        lineEl.setAttribute('x1', svgX.toFixed(2));
+        lineEl.setAttribute('y1', svgY.toFixed(2));
+        lineEl.setAttribute('x2', ex.toFixed(2));
+        lineEl.setAttribute('y2', ey.toFixed(2));
+        lineEl.style.opacity = (opacity * 0.7).toFixed(2);
+      }
+    });
+
+    requestAnimationFrame(tick);
+  }
+
+  requestAnimationFrame(tick);
+
+
+</script>
+</body>
+</html>

@@ -1,0 +1,738 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>EchoAPI — Dashboard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Mono:wght@300;400;500&family=Inter:wght@300;400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined" rel="stylesheet"/>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root{
+  --bg:#0c0c0c;--surface:#0f0f0f;--card:#141414;
+  --border:rgba(255,255,255,0.07);--border2:rgba(255,255,255,0.12);
+  --accent:#e8ff00;--accent2:#00d4ff;--text:#fff;--muted:rgba(255,255,255,0.38);
+  --green:#7eff9a;--red:#ff5555;--sidebar:220px;
+}
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box;}
+body{background:var(--bg);color:var(--text);font-family:'Inter',sans-serif;font-weight:300;min-height:100vh;display:flex;}
+body::after{content:'';position:fixed;inset:0;background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");opacity:.02;pointer-events:none;z-index:9999;}
+
+/* ── LOADING ── */
+#loader{position:fixed;inset:0;background:var(--bg);display:flex;align-items:center;justify-content:center;z-index:1000;transition:opacity .4s .1s;}
+#loader.out{opacity:0;pointer-events:none;}
+.loader-logo{font-family:'Bebas Neue',sans-serif;font-size:26px;letter-spacing:8px;animation:pulse 1.4s ease-in-out infinite;}
+.loader-logo em{color:var(--accent);font-style:normal;}
+@keyframes pulse{0%,100%{opacity:.3}50%{opacity:1}}
+
+/* ── SIDEBAR ── */
+.sidebar{width:var(--sidebar);background:var(--surface);border-right:1px solid var(--border);display:flex;flex-direction:column;flex-shrink:0;position:fixed;top:0;left:0;bottom:0;z-index:100;}
+.sb-logo{padding:22px 24px;border-bottom:1px solid var(--border);}
+.sb-logo a{font-family:'Bebas Neue',sans-serif;font-size:18px;letter-spacing:5px;color:var(--text);text-decoration:none;}
+.sb-logo a em{color:var(--accent);font-style:normal;}
+.sb-nav{padding:16px 0;flex:1;overflow-y:auto;}
+.sb-section{font-family:'DM Mono',monospace;font-size:8px;letter-spacing:3px;text-transform:uppercase;color:var(--muted);padding:18px 24px 6px;opacity:.6;}
+.sb-item{display:flex;align-items:center;gap:9px;padding:9px 24px;color:var(--muted);text-decoration:none;font-size:13px;cursor:pointer;border-left:2px solid transparent;transition:color .15s,background .15s,border-color .15s;user-select:none;}
+.sb-item:hover{color:var(--text);background:rgba(255,255,255,0.025);}
+.sb-item.active{color:var(--text);border-left-color:var(--accent);background:rgba(232,255,0,0.04);}
+.sb-item .ms{font-size:16px;font-variation-settings:'FILL' 0,'wght' 300,'GRAD' 0,'opsz' 20;flex-shrink:0;}
+.sb-footer{padding:18px 24px;border-top:1px solid var(--border);}
+.user-row{display:flex;align-items:center;gap:9px;}
+.avatar{width:30px;height:30px;background:rgba(232,255,0,.12);border:1px solid rgba(232,255,0,.25);clip-path:polygon(0 0,calc(100% - 4px) 0,100% 4px,100% 100%,4px 100%,0 calc(100% - 4px));display:flex;align-items:center;justify-content:center;font-family:'Bebas Neue',sans-serif;font-size:13px;color:var(--accent);flex-shrink:0;}
+.user-info{flex:1;min-width:0;}
+.user-name{font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.user-plan{font-family:'DM Mono',monospace;font-size:9px;letter-spacing:1px;text-transform:uppercase;color:var(--muted);}
+.sign-out-btn{font-family:'DM Mono',monospace;font-size:9px;letter-spacing:1px;text-transform:uppercase;color:var(--muted);background:none;border:none;cursor:pointer;transition:color .15s;padding:2px;}
+.sign-out-btn:hover{color:var(--text);}
+
+/* ── MAIN ── */
+.main{margin-left:var(--sidebar);flex:1;display:flex;flex-direction:column;min-height:100vh;}
+.topbar{height:56px;border-bottom:1px solid var(--border);display:flex;align-items:center;padding:0 40px;gap:16px;background:var(--bg);position:sticky;top:0;z-index:50;}
+.topbar-title{font-family:'Bebas Neue',sans-serif;font-size:22px;letter-spacing:1px;}
+.topbar-pill{font-family:'DM Mono',monospace;font-size:9px;letter-spacing:2px;text-transform:uppercase;padding:3px 10px;border:1px solid var(--border);color:var(--muted);}
+.topbar-pill.live{border-color:rgba(126,255,154,.3);color:var(--green);}
+.topbar-spacer{flex:1;}
+.topbar-btn{padding:8px 18px;background:var(--accent);color:#000;border:none;font-family:'DM Mono',monospace;font-size:10px;letter-spacing:2px;text-transform:uppercase;font-weight:500;cursor:pointer;clip-path:polygon(0 0,calc(100% - 6px) 0,100% 6px,100% 100%,6px 100%,0 calc(100% - 6px));transition:background .15s;}
+.topbar-btn:hover{background:#fff;}
+
+.content{padding:36px 40px;flex:1;}
+
+/* ── SECTIONS ── */
+.section{display:none;animation:fadeUp .35s ease forwards;}
+.section.active{display:block;}
+@keyframes fadeUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
+
+/* section header */
+.sec-label{font-family:'DM Mono',monospace;font-size:9px;letter-spacing:4px;text-transform:uppercase;color:var(--accent);margin-bottom:8px;display:flex;align-items:center;gap:10px;}
+.sec-label::after{content:'';height:1px;width:32px;background:var(--accent);opacity:.4;}
+.sec-title{font-family:'Bebas Neue',sans-serif;font-size:clamp(32px,3vw,48px);line-height:1;margin-bottom:32px;}
+
+/* ── STAT CARDS ── */
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--border);border:1px solid var(--border);margin-bottom:32px;}
+.stat{background:var(--bg);padding:24px 28px;}
+.stat-lbl{font-family:'DM Mono',monospace;font-size:8px;letter-spacing:3px;text-transform:uppercase;color:var(--muted);margin-bottom:10px;}
+.stat-val{font-family:'Bebas Neue',sans-serif;font-size:38px;line-height:1;color:var(--accent);}
+.stat-sub{font-size:11px;color:var(--muted);margin-top:4px;}
+.stat-bar-bg{height:2px;background:rgba(255,255,255,0.06);margin-top:8px;}
+.stat-bar{height:100%;background:var(--accent);transition:width 1.2s cubic-bezier(.16,1,.3,1);}
+
+/* ── KEY CARD ── */
+.key-card{background:var(--card);border:1px solid var(--border);padding:28px 32px;margin-bottom:28px;position:relative;}
+.key-card::before{content:'';position:absolute;top:0;left:0;right:0;height:1px;background:linear-gradient(90deg,var(--accent),transparent);}
+.key-row{display:flex;align-items:center;gap:10px;background:rgba(0,0,0,.35);border:1px solid var(--border);padding:12px 16px;margin:14px 0 18px;}
+.key-val{font-family:'DM Mono',monospace;font-size:13px;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;letter-spacing:.3px;}
+.key-val.masked{letter-spacing:4px;color:var(--muted);}
+.key-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center;}
+.k-btn{padding:8px 16px;font-family:'DM Mono',monospace;font-size:9px;letter-spacing:2px;text-transform:uppercase;background:none;border:1px solid var(--border);color:var(--muted);cursor:pointer;clip-path:polygon(0 0,calc(100% - 5px) 0,100% 5px,100% 100%,5px 100%,0 calc(100% - 5px));transition:all .15s;display:flex;align-items:center;gap:5px;}
+.k-btn:hover{border-color:var(--accent);color:var(--accent);}
+.k-btn.prim{background:var(--accent);color:#000;border-color:var(--accent);}
+.k-btn.prim:hover{background:#fff;border-color:#fff;}
+.k-btn .ms{font-size:13px;}
+.copy-flash{font-family:'DM Mono',monospace;font-size:10px;color:var(--green);opacity:0;transition:opacity .2s;margin-left:4px;}
+.copy-flash.show{opacity:1;}
+
+/* ── CODE BLOCK ── */
+.code-card{background:var(--card);border:1px solid var(--border);margin-bottom:28px;}
+.code-hdr{padding:12px 18px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;}
+.code-hdr-lbl{font-family:'DM Mono',monospace;font-size:9px;letter-spacing:3px;text-transform:uppercase;color:var(--muted);}
+.code-tabs{display:flex;gap:0;}
+.ctab{padding:5px 14px;font-family:'DM Mono',monospace;font-size:9px;letter-spacing:2px;text-transform:uppercase;color:var(--muted);cursor:pointer;border:1px solid transparent;transition:all .15s;}
+.ctab:hover{color:var(--text);}
+.ctab.active{color:var(--accent);border-color:rgba(232,255,0,.25);}
+pre{padding:20px;overflow-x:auto;font-family:'DM Mono',monospace;font-size:12px;line-height:1.75;color:rgba(255,255,255,.7);tab-size:2;}
+.tk{color:#ff9580;}.tv{color:#a8ff78;}.tu{color:var(--accent);}.tc{color:rgba(255,255,255,.22);}.tn{color:var(--accent2);}
+
+/* ── PLAYGROUND ── */
+.playground{background:var(--card);border:1px solid var(--border);}
+.pg-hdr{padding:14px 20px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:12px;}
+.pg-method{font-family:'DM Mono',monospace;font-size:11px;letter-spacing:2px;background:rgba(232,255,0,.12);color:var(--accent);border:1px solid rgba(232,255,0,.25);padding:4px 10px;}
+.pg-url{font-family:'DM Mono',monospace;font-size:12px;color:var(--text);flex:1;}
+.pg-body{padding:20px;display:grid;grid-template-columns:1fr 1fr;gap:20px;}
+.pg-params{display:flex;flex-direction:column;gap:12px;}
+.pg-param-lbl{font-family:'DM Mono',monospace;font-size:9px;letter-spacing:2px;text-transform:uppercase;color:var(--muted);margin-bottom:5px;}
+.pg-input{width:100%;background:rgba(255,255,255,.04);border:1px solid var(--border);color:var(--text);padding:10px 12px;font-family:'DM Mono',monospace;font-size:12px;outline:none;transition:border-color .15s;}
+.pg-input:focus{border-color:rgba(232,255,0,.4);}
+.pg-input::placeholder{color:var(--muted);}
+.pg-run{padding:10px 22px;background:var(--accent);color:#000;border:none;font-family:'DM Mono',monospace;font-size:10px;letter-spacing:2px;text-transform:uppercase;font-weight:500;cursor:pointer;clip-path:polygon(0 0,calc(100% - 6px) 0,100% 6px,100% 100%,6px 100%,0 calc(100% - 6px));transition:background .15s;margin-top:8px;width:100%;}
+.pg-run:hover:not(:disabled){background:#fff;}
+.pg-run:disabled{opacity:.4;cursor:not-allowed;}
+.pg-response{display:flex;flex-direction:column;}
+.pg-res-hdr{display:flex;align-items:center;gap:10px;margin-bottom:8px;}
+.pg-res-lbl{font-family:'DM Mono',monospace;font-size:9px;letter-spacing:2px;text-transform:uppercase;color:var(--muted);}
+.pg-status{font-family:'DM Mono',monospace;font-size:10px;letter-spacing:1px;padding:2px 8px;border:1px solid;opacity:0;transition:opacity .2s;}
+.pg-status.ok{color:var(--green);border-color:rgba(126,255,154,.3);}
+.pg-status.err{color:var(--red);border-color:rgba(255,85,85,.3);}
+.pg-status.show{opacity:1;}
+.pg-out{flex:1;background:rgba(0,0,0,.35);border:1px solid var(--border);padding:14px;font-family:'DM Mono',monospace;font-size:11px;line-height:1.7;color:rgba(255,255,255,.6);min-height:180px;white-space:pre-wrap;overflow-y:auto;max-height:320px;}
+.pg-out .jk{color:#ff9580;}.pg-out .jv{color:#a8ff78;}.pg-out .jn{color:var(--accent2);}.pg-out .jb{color:var(--accent);}
+.pg-latency{font-family:'DM Mono',monospace;font-size:9px;color:var(--muted);margin-top:6px;text-align:right;}
+
+/* ── PLAN SECTION ── */
+.plan-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:var(--border);border:1px solid var(--border);margin-bottom:20px;}
+.plan-col{background:var(--card);padding:28px;position:relative;}
+.plan-col.featured{background:rgba(232,255,0,.025);border-top:2px solid var(--accent);}
+.plan-col.featured::before{content:'POPULAR';position:absolute;top:-1px;left:50%;transform:translateX(-50%);background:var(--accent);color:#000;font-family:'DM Mono',monospace;font-size:8px;letter-spacing:2px;padding:2px 10px;}
+.plan-name{font-family:'DM Mono',monospace;font-size:9px;letter-spacing:3px;text-transform:uppercase;color:var(--muted);margin-bottom:8px;}
+.plan-price{font-family:'Bebas Neue',sans-serif;font-size:42px;line-height:1;margin-bottom:14px;}
+.plan-price span{font-size:16px;color:var(--muted);}
+.plan-feats{list-style:none;font-size:12px;color:var(--muted);line-height:2;margin-bottom:20px;}
+.plan-feats li::before{content:'✓  ';color:var(--accent);}
+.plan-upgrade{width:100%;padding:11px;font-family:'DM Mono',monospace;font-size:10px;letter-spacing:2px;text-transform:uppercase;background:none;border:1px solid var(--border);color:var(--muted);cursor:pointer;transition:all .15s;clip-path:polygon(0 0,calc(100% - 6px) 0,100% 6px,100% 100%,6px 100%,0 calc(100% - 6px));}
+.plan-upgrade:hover{border-color:var(--accent);color:var(--accent);}
+.plan-upgrade.current{background:rgba(232,255,0,.08);border-color:rgba(232,255,0,.3);color:var(--accent);cursor:default;}
+.plan-upgrade.cta{background:var(--accent);color:#000;border-color:var(--accent);}
+.plan-upgrade.cta:hover{background:#fff;}
+.stripe-note{font-size:11px;color:var(--muted);line-height:1.6;padding:12px 0;}
+
+/* ── DOCS SECTION ── */
+.doc-block{background:var(--card);border:1px solid var(--border);margin-bottom:20px;}
+.doc-block-hdr{padding:12px 18px;border-bottom:1px solid var(--border);font-family:'DM Mono',monospace;font-size:10px;letter-spacing:2px;text-transform:uppercase;color:var(--muted);display:flex;align-items:center;gap:8px;}
+.doc-block-hdr .method{background:rgba(232,255,0,.1);color:var(--accent);border:1px solid rgba(232,255,0,.2);padding:2px 8px;font-size:9px;}
+.doc-block-hdr .live-badge{background:rgba(126,255,154,.08);color:var(--green);border:1px solid rgba(126,255,154,.2);padding:2px 8px;font-size:9px;letter-spacing:1px;}
+.doc-block-hdr .soon-badge{background:rgba(232,255,0,.04);color:rgba(232,255,0,.4);border:1px solid rgba(232,255,0,.12);padding:2px 8px;font-size:9px;letter-spacing:1px;}
+.doc-params{padding:18px 20px;}
+.doc-param{display:grid;grid-template-columns:110px 80px 1fr;gap:12px;padding:10px 0;border-bottom:1px solid var(--border);font-size:12px;align-items:start;}
+.doc-param:last-child{border-bottom:none;}
+.dp-name{font-family:'DM Mono',monospace;color:var(--accent);font-size:11px;}
+.dp-type{font-family:'DM Mono',monospace;color:var(--muted);font-size:10px;}
+.dp-desc{color:var(--muted);}
+
+/* ── NOTIFICATION TOAST ── */
+.toast{position:fixed;bottom:28px;right:28px;background:var(--card);border:1px solid var(--border);padding:14px 20px;font-family:'DM Mono',monospace;font-size:11px;letter-spacing:1px;z-index:5000;transform:translateY(20px);opacity:0;transition:all .3s;pointer-events:none;max-width:320px;}
+.toast.show{transform:translateY(0);opacity:1;}
+.toast.success{border-color:rgba(126,255,154,.3);color:var(--green);}
+.toast.error{border-color:rgba(255,85,85,.3);color:var(--red);}
+
+@media(max-width:960px){
+  .sidebar{display:none;}
+  .main{margin-left:0;}
+  .stats{grid-template-columns:1fr 1fr;}
+  .pg-body{grid-template-columns:1fr;}
+  .plan-grid{grid-template-columns:1fr;}
+  .content{padding:24px 20px;}
+}
+</style>
+</head>
+<body>
+
+<div id="loader"><div class="loader-logo">ECHO<em>API</em></div></div>
+
+<!-- SIDEBAR -->
+<aside class="sidebar">
+  <div class="sb-logo"><a href="index.html">ECHO<em>API</em></a></div>
+  <nav class="sb-nav">
+    <div class="sb-section">Main</div>
+    <div class="sb-item active" data-sec="overview"   onclick="nav(this,'overview')"><span class="material-symbols-outlined ms">grid_view</span>Overview</div>
+    <div class="sb-item"       data-sec="playground"  onclick="nav(this,'playground')"><span class="material-symbols-outlined ms">bolt</span>Playground</div>
+    <div class="sb-item"       data-sec="apikey"      onclick="nav(this,'apikey')"><span class="material-symbols-outlined ms">key</span>API Key</div>
+    <div class="sb-item"       data-sec="docs"        onclick="nav(this,'docs')"><span class="material-symbols-outlined ms">description</span>Docs</div>
+    <div class="sb-section">Account</div>
+    <div class="sb-item"       data-sec="billing"     onclick="nav(this,'billing')"><span class="material-symbols-outlined ms">credit_card</span>Plan & Billing</div>
+    <div class="sb-item"       onclick="location.href='index.html'"><span class="material-symbols-outlined ms">home</span>Back to Site</div>
+  </nav>
+  <div class="sb-footer">
+    <div class="user-row">
+      <div class="avatar" id="avatar">?</div>
+      <div class="user-info">
+        <div class="user-name" id="userName">Loading…</div>
+        <div class="user-plan" id="userPlan">—</div>
+      </div>
+      <button class="sign-out-btn" onclick="signOut()">Out</button>
+    </div>
+  </div>
+</aside>
+
+<!-- MAIN -->
+<div class="main">
+  <div class="topbar">
+    <div class="topbar-title" id="topbarTitle">Overview</div>
+    <div class="topbar-pill live">API Live</div>
+    <div class="topbar-spacer"></div>
+    <button class="topbar-btn" onclick="nav(document.querySelector('[data-sec=playground]'),'playground')">
+      Open Playground ↗
+    </button>
+  </div>
+
+  <div class="content">
+
+    <!-- ── OVERVIEW ── -->
+    <div class="section active" id="sec-overview">
+      <div class="sec-label">Dashboard</div>
+      <div class="sec-title">Welcome Back<span style="color:var(--accent)">.</span></div>
+
+      <div class="stats">
+        <div class="stat">
+          <div class="stat-lbl">Calls This Month</div>
+          <div class="stat-val" id="sCalls">—</div>
+          <div class="stat-sub" id="sCallsSub">of — limit</div>
+          <div class="stat-bar-bg"><div class="stat-bar" id="sBar" style="width:0"></div></div>
+        </div>
+        <div class="stat">
+          <div class="stat-lbl">Current Plan</div>
+          <div class="stat-val" id="sPlan" style="text-transform:capitalize">—</div>
+          <div class="stat-sub" id="sPlanSub">—</div>
+        </div>
+        <div class="stat">
+          <div class="stat-lbl">API Key Status</div>
+          <div class="stat-val" style="color:var(--green)">LIVE</div>
+          <div class="stat-sub">Active & authenticated</div>
+        </div>
+        <div class="stat">
+          <div class="stat-lbl">Base URL</div>
+          <div class="stat-val" style="font-size:16px;color:var(--muted);font-family:'DM Mono',monospace;padding-top:6px">echoapi.up</div>
+          <div class="stat-sub">.railway.app</div>
+        </div>
+      </div>
+
+      <!-- Key quick-access -->
+      <div class="key-card">
+        <div class="sec-label" style="margin-bottom:12px">Your API Key</div>
+        <div class="key-row">
+          <div class="key-val masked" id="ovKeyVal">••••••••••••••••••••••••••••••••••••</div>
+          <span class="copy-flash" id="ovCopyFlash">Copied!</span>
+        </div>
+        <div class="key-actions">
+          <button class="k-btn" onclick="toggleKey('ov')"><span class="material-symbols-outlined ms">visibility</span>Reveal</button>
+          <button class="k-btn prim" onclick="copyKey('ov')"><span class="material-symbols-outlined ms">content_copy</span>Copy</button>
+          <button class="k-btn" onclick="nav(document.querySelector('[data-sec=playground]'),'playground')"><span class="material-symbols-outlined ms">bolt</span>Test in Playground</button>
+        </div>
+      </div>
+
+      <!-- Code snippet -->
+      <div class="code-card">
+        <div class="code-hdr">
+          <span class="code-hdr-lbl">Quick Start</span>
+          <div class="code-tabs">
+            <div class="ctab active" onclick="setSnippet('curl',this)">cURL</div>
+            <div class="ctab" onclick="setSnippet('py',this)">Python</div>
+            <div class="ctab" onclick="setSnippet('js',this)">JS</div>
+          </div>
+        </div>
+        <pre id="snippet"></pre>
+      </div>
+    </div>
+
+    <!-- ── PLAYGROUND ── -->
+    <div class="section" id="sec-playground">
+      <div class="sec-label">Live Testing</div>
+      <div class="sec-title">API Playground</div>
+
+      <div class="playground">
+        <div class="pg-hdr">
+          <div class="pg-method">GET</div>
+          <div class="pg-url">https://echoapi.up.railway.app/recommend/</div>
+        </div>
+        <div class="pg-body">
+          <!-- Params -->
+          <div class="pg-params">
+            <div>
+              <div class="pg-param-lbl">user_id <span style="color:var(--muted);font-size:9px">(optional)</span></div>
+              <input class="pg-input" type="number" id="pgUserId" placeholder="e.g. 123 — leave blank for general recs" min="1">
+            </div>
+            <div>
+              <div class="pg-param-lbl">limit <span style="color:var(--muted);font-size:9px">(1–20, default 5)</span></div>
+              <input class="pg-input" type="number" id="pgLimit" value="5" min="1" max="20">
+            </div>
+            <div>
+              <div class="pg-param-lbl">X-API-Key</div>
+              <input class="pg-input" type="text" id="pgKey" placeholder="Auto-filled from your key" readonly style="color:var(--muted)">
+            </div>
+            <button class="pg-run" id="pgRunBtn" onclick="runPlayground()">
+              ▶ Send Request
+            </button>
+          </div>
+          <!-- Response -->
+          <div class="pg-response">
+            <div class="pg-res-hdr">
+              <div class="pg-res-lbl">Response</div>
+              <div class="pg-status" id="pgStatus"></div>
+            </div>
+            <div class="pg-out" id="pgOut">// Hit "Send Request" to make a live call to echoapi.up.railway.app</div>
+            <div class="pg-latency" id="pgLatency"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── API KEY ── -->
+    <div class="section" id="sec-apikey">
+      <div class="sec-label">Credentials</div>
+      <div class="sec-title">API Key</div>
+
+      <div class="key-card" style="margin-bottom:20px">
+        <div class="sec-label" style="margin-bottom:12px">Live Key — keep this secret</div>
+        <div class="key-row">
+          <div class="key-val masked" id="akKeyVal">••••••••••••••••••••••••••••••••••••</div>
+          <span class="copy-flash" id="akCopyFlash">Copied!</span>
+        </div>
+        <div class="key-actions">
+          <button class="k-btn" onclick="toggleKey('ak')"><span class="material-symbols-outlined ms">visibility</span>Show / Hide</button>
+          <button class="k-btn prim" onclick="copyKey('ak')"><span class="material-symbols-outlined ms">content_copy</span>Copy Key</button>
+          <button class="k-btn" onclick="confirmRegen()"><span class="material-symbols-outlined ms">refresh</span>Regenerate</button>
+        </div>
+      </div>
+
+      <div style="background:rgba(232,255,0,.04);border:1px solid rgba(232,255,0,.15);padding:16px 20px;font-size:13px;color:var(--muted);line-height:1.7">
+        <strong style="color:var(--accent);font-family:'DM Mono',monospace;font-size:9px;letter-spacing:2px;text-transform:uppercase">Security</strong><br>
+        Never expose your API key in client-side code or public repos. Always proxy through a backend. If compromised, regenerate immediately — your old key will stop working instantly.
+      </div>
+    </div>
+
+    <!-- ── DOCS ── -->
+    <div class="section" id="sec-docs">
+      <div class="sec-label">Reference</div>
+      <div class="sec-title">API Docs</div>
+
+      <div class="doc-block">
+        <div class="doc-block-hdr">
+          <div class="method">GET</div>
+          /recommend/
+          <div class="live-badge">LIVE</div>
+        </div>
+        <div class="doc-params">
+          <div class="doc-param">
+            <div class="dp-name">X-API-Key</div>
+            <div class="dp-type">header · required</div>
+            <div class="dp-desc">Your EchoAPI key. Passed as a request header.</div>
+          </div>
+          <div class="doc-param">
+            <div class="dp-name">user_id</div>
+            <div class="dp-type">integer · optional</div>
+            <div class="dp-desc">Personalizes results. Fetches preferred_category from Supabase and boosts matching items +30 popularity score.</div>
+          </div>
+          <div class="doc-param">
+            <div class="dp-name">limit</div>
+            <div class="dp-type">integer · optional</div>
+            <div class="dp-desc">Number of recommendations to return. Range: 1–20. Default: 5. Results cached per (user_id, limit) for 5 minutes.</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="code-card" style="margin-bottom:20px">
+        <div class="code-hdr"><span class="code-hdr-lbl">Response Schema</span></div>
+        <pre>{
+  <span class="tk">"success"</span>: <span class="tv">true</span>,
+  <span class="tk">"user_id"</span>: <span class="tn">123</span>,          <span class="tc">// null if no user_id passed</span>
+  <span class="tk">"limit"</span>: <span class="tn">5</span>,
+  <span class="tk">"recommendations"</span>: [
+    {
+      <span class="tk">"id"</span>:       <span class="tn">1</span>,
+      <span class="tk">"name"</span>:     <span class="tv">"Wireless Headphones"</span>,
+      <span class="tk">"category"</span>: <span class="tv">"electronics"</span>,
+      <span class="tk">"score"</span>:    <span class="tn">85</span>    <span class="tc">// boosted +30 if matches user preference</span>
+    }
+  ]
+}</pre>
+      </div>
+
+      <div class="doc-block">
+        <div class="doc-block-hdr">
+          <div class="method">POST</div>
+          /track-event/
+          <div class="soon-badge">COMING SOON</div>
+        </div>
+        <div class="doc-params">
+          <div class="doc-param"><div class="dp-name">user_id</div><div class="dp-type">string · required</div><div class="dp-desc">User to track the event for.</div></div>
+          <div class="doc-param"><div class="dp-name">item_id</div><div class="dp-type">string · required</div><div class="dp-desc">Item the user interacted with.</div></div>
+          <div class="doc-param"><div class="dp-name">event</div><div class="dp-type">string · required</div><div class="dp-desc">"view" | "click" | "purchase"</div></div>
+        </div>
+      </div>
+
+      <div class="doc-block">
+        <div class="doc-block-hdr">
+          <div class="method">POST</div>
+          /train/
+          <div class="soon-badge">COMING SOON</div>
+        </div>
+        <div class="doc-params">
+          <div class="doc-param"><div class="dp-name">—</div><div class="dp-type"></div><div class="dp-desc">Triggers a model re-train on all tracked events for your account. No body required.</div></div>
+        </div>
+      </div>
+
+      <div class="code-card">
+        <div class="code-hdr"><span class="code-hdr-lbl">Error Responses</span></div>
+        <pre><span class="tc">// 401 — Missing or invalid API key</span>
+{ <span class="tk">"detail"</span>: <span class="tv">"Invalid or missing API key"</span> }
+
+<span class="tc">// 429 — Rate limit exceeded (60 req/min)</span>
+{ <span class="tk">"error"</span>: <span class="tv">"Rate limit exceeded"</span> }
+
+<span class="tc">// 422 — Validation error (e.g. limit out of range)</span>
+{ <span class="tk">"detail"</span>: [{ <span class="tk">"msg"</span>: <span class="tv">"ensure this value is less than or equal to 20"</span> }] }</pre>
+      </div>
+    </div>
+
+    <!-- ── BILLING ── -->
+    <div class="section" id="sec-billing">
+      <div class="sec-label">Account</div>
+      <div class="sec-title">Plan & Billing</div>
+
+      <div class="plan-grid">
+        <div class="plan-col" id="planColFree">
+          <div class="plan-name">Free</div>
+          <div class="plan-price">$0 <span>/mo</span></div>
+          <ul class="plan-feats">
+            <li>5,000 calls/month</li>
+            <li>Instant API key</li>
+            <li>Community support</li>
+          </ul>
+          <button class="plan-upgrade" id="planBtnFree" onclick="handleUpgrade('free')">Current Plan</button>
+        </div>
+        <div class="plan-col featured" id="planColStarter">
+          <div class="plan-name">Starter</div>
+          <div class="plan-price" style="color:var(--accent)">$29 <span>/mo</span></div>
+          <ul class="plan-feats">
+            <li>100,000 calls/month</li>
+            <li>Priority processing</li>
+            <li>Advanced analytics</li>
+            <li>Email support</li>
+          </ul>
+          <button class="plan-upgrade cta" id="planBtnStarter" onclick="handleUpgrade('starter')">Upgrade to Starter</button>
+        </div>
+        <div class="plan-col" id="planColGrowth">
+          <div class="plan-name">Growth</div>
+          <div class="plan-price">$79 <span>/mo</span></div>
+          <ul class="plan-feats">
+            <li>500,000 calls/month</li>
+            <li>Advanced ML models</li>
+            <li>Custom integrations</li>
+            <li>Dedicated support</li>
+          </ul>
+          <button class="plan-upgrade" id="planBtnGrowth" onclick="handleUpgrade('growth')">Upgrade to Growth</button>
+        </div>
+      </div>
+      <div class="stripe-note">
+        Payments processed securely via <strong style="color:var(--text)">Stripe</strong>. Cancel anytime.
+        <span id="stripeNote"></span>
+      </div>
+    </div>
+
+  </div><!-- /content -->
+</div><!-- /main -->
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<script>
+const SUPABASE_URL  = 'https://inhjbnmevzkriagacheo.supabase.co';
+const SUPABASE_ANON = 'sb_publishable_1Li4KVLf8gRvFyI7x1bUVg_TgKexeW2';
+const API_BASE      = 'https://echoapi.up.railway.app';
+
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON);
+
+// ── State ────────────────────────────────────────────────────────────────────
+let user    = null;
+let keyData = null;
+let keyShown = { ov: false, ak: false };
+
+// ── Boot ─────────────────────────────────────────────────────────────────────
+(async () => {
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session) { location.href = 'signup.html?mode=login'; return; }
+  user = session.user;
+  await loadData();
+  document.getElementById('loader').classList.add('out');
+})();
+
+async function loadData() {
+  const meta = user.user_metadata || {};
+  const name = meta.full_name || user.email.split('@')[0];
+
+  // Sidebar user info
+  document.getElementById('userName').textContent  = name;
+  document.getElementById('avatar').textContent    = name[0].toUpperCase();
+
+  // Load API key row
+  let { data: row } = await sb.from('api_keys').select('*').eq('user_id', user.id).maybeSingle();
+
+  if (!row) {
+    // Provision if missing (e.g. email-confirmed late signup)
+    const key = 'ek_live_' + genKey(28);
+    const { data: inserted } = await sb.from('api_keys').insert({
+      user_id: user.id, key, plan: meta.plan || 'free',
+      calls_this_month: 0, call_limit: 5000
+    }).select().single();
+    row = inserted;
+  }
+
+  keyData = row;
+  const plan   = row.plan || 'free';
+  const calls  = row.calls_this_month || 0;
+  const limit  = row.call_limit || 5000;
+  const pct    = Math.min(100, Math.round(calls / limit * 100));
+
+  document.getElementById('userPlan').textContent  = plan;
+  document.getElementById('sCalls').textContent    = calls.toLocaleString();
+  document.getElementById('sCallsSub').textContent = `of ${limit.toLocaleString()} limit`;
+  document.getElementById('sPlan').textContent     = plan;
+  document.getElementById('sPlanSub').textContent  = plan === 'free' ? '5k calls/mo' : plan === 'starter' ? '100k calls/mo' : '500k calls/mo';
+  setTimeout(() => document.getElementById('sBar').style.width = pct + '%', 200);
+
+  // Pre-fill playground key
+  document.getElementById('pgKey').value = maskKey(row.key);
+
+  // Billing: highlight current plan
+  highlightCurrentPlan(plan);
+
+  // Render initial snippet
+  setSnippet('curl', document.querySelector('.ctab'));
+}
+
+// ── Navigation ────────────────────────────────────────────────────────────────
+const TITLES = { overview:'Overview', playground:'Playground', apikey:'API Key', docs:'Docs', billing:'Plan & Billing' };
+function nav(el, id) {
+  document.querySelectorAll('.sb-item').forEach(i => i.classList.remove('active'));
+  el.classList.add('active');
+  document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+  document.getElementById('sec-' + id).classList.add('active');
+  document.getElementById('topbarTitle').textContent = TITLES[id] || id;
+}
+
+// ── Key helpers ───────────────────────────────────────────────────────────────
+function maskKey(k) { return k ? k.slice(0,10) + '••••••••••••••••••••••••' : '—'; }
+function fullKey()  { return keyData?.key || ''; }
+
+function toggleKey(ns) {
+  keyShown[ns] = !keyShown[ns];
+  const el = document.getElementById(ns + 'KeyVal');
+  el.textContent = keyShown[ns] ? fullKey() : '••••••••••••••••••••••••••••••••••••';
+  el.classList.toggle('masked', !keyShown[ns]);
+}
+
+function copyKey(ns) {
+  if (!fullKey()) return;
+  navigator.clipboard.writeText(fullKey()).then(() => {
+    const fl = document.getElementById(ns + 'CopyFlash');
+    fl.classList.add('show');
+    setTimeout(() => fl.classList.remove('show'), 1800);
+  });
+}
+
+async function confirmRegen() {
+  if (!confirm('Regenerate your API key? Your current key will stop working immediately.')) return;
+  const newKey = 'ek_live_' + genKey(28);
+  await sb.from('api_keys').update({ key: newKey }).eq('user_id', user.id);
+  keyData.key = newKey;
+  keyShown = { ov: false, ak: false };
+  ['ovKeyVal','akKeyVal'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) { el.textContent = '••••••••••••••••••••••••••••••••••••'; el.classList.add('masked'); }
+  });
+  document.getElementById('pgKey').value = maskKey(newKey);
+  setSnippet(currentSnippetLang, null);
+  toast('API key regenerated successfully.', 'success');
+}
+
+// ── Code snippets ─────────────────────────────────────────────────────────────
+let currentSnippetLang = 'curl';
+const SNIPPETS = {
+  curl: () => `<span class="tc"># GET personalized recommendations</span>
+curl -X GET "<span class="tu">${API_BASE}/recommend/?user_id=123&limit=5</span>" \\
+  -H "<span class="tk">X-API-Key</span>: <span class="tv">${maskKey(fullKey())}</span>"`,
+
+  py: () => `<span class="tc"># pip install requests</span>
+import requests
+
+r = requests.get(
+    "<span class="tu">${API_BASE}/recommend/</span>",
+    headers={<span class="tk">"X-API-Key"</span>: <span class="tv">"${maskKey(fullKey())}"</span>},
+    params={<span class="tk">"user_id"</span>: <span class="tn">123</span>, <span class="tk">"limit"</span>: <span class="tn">5</span>}
+)
+print(r.json())`,
+
+  js: () => `<span class="tc">// Always call from your backend — never expose key client-side</span>
+const res = await fetch(
+  "<span class="tu">${API_BASE}/recommend/?user_id=123&limit=5</span>",
+  { headers: { <span class="tk">"X-API-Key"</span>: <span class="tv">"${maskKey(fullKey())}"</span> } }
+);
+const data = await res.json();
+console.log(data.recommendations);`,
+};
+
+function setSnippet(lang, el) {
+  currentSnippetLang = lang;
+  if (el) {
+    document.querySelectorAll('.ctab').forEach(t => t.classList.remove('active'));
+    el.classList.add('active');
+  }
+  const el2 = document.getElementById('snippet');
+  if (el2) el2.innerHTML = SNIPPETS[lang]();
+}
+
+// ── Playground ────────────────────────────────────────────────────────────────
+async function runPlayground() {
+  const userId = document.getElementById('pgUserId').value.trim();
+  const limit  = parseInt(document.getElementById('pgLimit').value) || 5;
+  const btn    = document.getElementById('pgRunBtn');
+  const out    = document.getElementById('pgOut');
+  const status = document.getElementById('pgStatus');
+  const lat    = document.getElementById('pgLatency');
+
+  if (!fullKey()) { toast('No API key found. Please reload the page.', 'error'); return; }
+
+  btn.disabled = true;
+  btn.textContent = '⏳ Sending…';
+  out.textContent = '// Waiting for response…';
+  status.className = 'pg-status';
+  lat.textContent = '';
+
+  const params = new URLSearchParams({ limit });
+  if (userId) params.set('user_id', userId);
+  const url = `${API_BASE}/recommend/?${params}`;
+
+  const t0 = performance.now();
+  try {
+    const res = await fetch(url, {
+      headers: { 'X-API-Key': fullKey() }
+    });
+    const ms   = Math.round(performance.now() - t0);
+    const json = await res.json();
+
+    status.textContent = res.status + ' ' + (res.ok ? 'OK' : 'ERROR');
+    status.className   = 'pg-status show ' + (res.ok ? 'ok' : 'err');
+    out.innerHTML      = syntaxHighlight(JSON.stringify(json, null, 2));
+    lat.textContent    = `↳ ${ms}ms`;
+
+    // Increment call counter in Supabase (best-effort)
+    if (res.ok && keyData) {
+      const newCount = (keyData.calls_this_month || 0) + 1;
+      sb.from('api_keys').update({ calls_this_month: newCount }).eq('user_id', user.id);
+      keyData.calls_this_month = newCount;
+      document.getElementById('sCalls').textContent = newCount.toLocaleString();
+    }
+  } catch (err) {
+    const ms = Math.round(performance.now() - t0);
+    status.textContent = 'NETWORK ERROR';
+    status.className   = 'pg-status show err';
+    out.textContent    = '// ' + (err.message || 'Network error. Is the API running?');
+    lat.textContent    = `↳ ${ms}ms`;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '▶ Send Request';
+  }
+}
+
+function syntaxHighlight(json) {
+  return json
+    .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+    .replace(/("(\\u[\dA-Fa-f]{4}|\\[^u]|[^\\"])*"(\s*:)?|\b(true|false|null)\b|-?\d+(?:\.\d*)?(?:[eE][+\-]?\d+)?)/g, m => {
+      if (/^"/.test(m)) return /:$/.test(m) ? `<span class="jk">${m}</span>` : `<span class="jv">${m}</span>`;
+      if (/true|false/.test(m)) return `<span class="jb">${m}</span>`;
+      if (/null/.test(m))  return `<span class="jk">${m}</span>`;
+      return `<span class="jn">${m}</span>`;
+    });
+}
+
+// ── Billing ───────────────────────────────────────────────────────────────────
+function highlightCurrentPlan(plan) {
+  ['free','starter','growth'].forEach(p => {
+    const btn = document.getElementById('planBtn' + p.charAt(0).toUpperCase() + p.slice(1));
+    if (!btn) return;
+    if (p === plan) {
+      btn.textContent = 'Current Plan';
+      btn.className   = 'plan-upgrade current';
+    } else {
+      btn.textContent = `Upgrade to ${p.charAt(0).toUpperCase() + p.slice(1)}`;
+      btn.className   = p === 'starter' ? 'plan-upgrade cta' : 'plan-upgrade';
+    }
+  });
+}
+
+async function handleUpgrade(targetPlan) {
+  if (!keyData || keyData.plan === targetPlan) return;
+  // Stripe integration point
+  // In production: POST to your backend to create a Stripe Checkout Session
+  // const { url } = await fetch('/api/create-checkout', {
+  //   method: 'POST',
+  //   body: JSON.stringify({ plan: targetPlan, userId: user.id })
+  // }).then(r => r.json());
+  // window.location.href = url;
+
+  toast(`Stripe checkout for "${targetPlan}" plan coming soon. Contact support to upgrade manually.`, 'success');
+}
+
+// ── Auth ──────────────────────────────────────────────────────────────────────
+async function signOut() {
+  await sb.auth.signOut();
+  location.href = 'index.html';
+}
+
+// ── Toast ─────────────────────────────────────────────────────────────────────
+let toastTimer;
+function toast(msg, type = 'success') {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.className   = `toast ${type} show`;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 3500);
+}
+
+// ── Utils ─────────────────────────────────────────────────────────────────────
+function genKey(n) {
+  const c = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
+  return Array.from({length:n}, () => c[Math.floor(Math.random()*c.length)]).join('');
+}
+</script>
+</body>
+</html>
